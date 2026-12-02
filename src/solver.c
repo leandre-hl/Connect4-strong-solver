@@ -3,6 +3,11 @@
 
 #include <stdlib.h>
 
+
+#define MAX_MOVES ((NCOLS * NROWS + 1)/2)
+#define MAX_SCORE (MAX_MOVES + 1)
+
+
 solver* solver_new(void) {
     solver* s = malloc(sizeof(*s));
     if (s == NULL) return NULL;
@@ -30,16 +35,13 @@ void solver_free(solver* s) {
     free(s);
 }
 
-int negamax(solver* s, game* g, bool weak) {
+int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     s->node_count++;
 
     /* If game is a draw */
     if (g->nb_half_moves >= NCOLS*NROWS) {  
         return 0;
     }
-
-    int max_moves = (NCOLS * NROWS + 1)/2;
-    int max_score = max_moves + 1;
 
     /* Check for direct winning moves */
     uint64_t winning_positions = compute_winning_positions(g);
@@ -59,7 +61,7 @@ int negamax(solver* s, game* g, bool weak) {
                 else {          /* Strong solver */
                     int nb_full_moves = (g->nb_half_moves)/2 + 1;
 
-                    score = max_score - nb_full_moves; 
+                    score = MAX_SCORE - nb_full_moves; 
                 }
                 
                 return score;
@@ -68,8 +70,7 @@ int negamax(solver* s, game* g, bool weak) {
     }
     
     /* Else explore every move */
-    int score = - max_score;
-    int curr_score;
+    int score;
     game* g_copy;
 
     for(int col = 0; col < NCOLS; col++) {
@@ -77,14 +78,17 @@ int negamax(solver* s, game* g, bool weak) {
             g_copy = s->games[g->nb_half_moves];
             drop_piece_and_copy(g, g_copy, col);
             
-            curr_score = - negamax(s, g_copy, weak);
-            if (curr_score > score) {
-                score = curr_score;
+            score = - alphabeta(s, g_copy, -beta, -alpha, weak);
+            if (score > alpha) {
+                alpha = score;
+                if (alpha >= beta) {
+                    return alpha;
+                }
             }
         }
     }
 
-    return score;
+    return alpha;
 }
 
 
@@ -93,5 +97,17 @@ int negamax(solver* s, game* g, bool weak) {
 int solver_solve(solver* s, game* g, bool weak) {
     s->node_count = 0;
 
-    return negamax(s, g, weak);
+
+    int alpha, beta;
+
+    if (weak) {     /* Weak solver */
+        alpha = - 1;
+        beta  = + 1;
+    }
+    else {          /* Strong solver */
+        alpha = - MAX_MOVES;
+        beta  = + MAX_MOVES;
+    }
+
+    return alphabeta(s, g, alpha, beta, weak);
 }
