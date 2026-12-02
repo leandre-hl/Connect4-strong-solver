@@ -1,5 +1,6 @@
 #include "solver.h"
 #include "game.h"
+#include "move_ordering.h"
 
 #include <stdlib.h>
 
@@ -73,7 +74,12 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     int score;
     game* g_copy;
 
-    for(int col = 0; col < NCOLS; col++) {
+    int moves[NCOLS];
+    int nb_moves = get_ordered_moves(g, moves);
+    
+    for(int i = 0; i < nb_moves; i++) {
+        int col = moves[i];
+        
         if (is_valid_move(g, col)) {
             g_copy = s->games[g->nb_half_moves];
             drop_piece_and_copy(g, g_copy, col);

@@ -1,92 +1,87 @@
 [🇫🇷 Français](README.fr.md) | [🇬🇧 English](README.md)
 
-# Connect Four — Strong AI Solver
+# Connect 4 — Strong Solver
 
-A Connect Four solver written in C, following Pascal Pons's tutorial [Solving Connect 4: how to build a perfect AI](http://blog.gamesolver.org/solving-connect-four/).
+A Connect 4 solver written in C, following Pascal Pons' tutorial [Solving Connect 4: How to Build a Perfect AI](http://blog.gamesolver.org/solving-connect-four/).
 
-## Current status
+## Current Status
 
-- **Done:** 7 × 6 board representation using 64-bit bitboards (with one sentinel bit per column).
-- **Done:** bitboard move generation, position updates and win detection.
-- **Done:** negamax search.
-- **Done:** alpha-beta pruning, with both strong-score and weak (win/draw/loss) modes.
-- **Available:** command-line solver and benchmark runner using Pascal Pons's test protocol.
+- **Completed:** 7 × 6 board representation using 64-bit bitboards (with one sentinel bit per column).
+- **Completed:** Move generation, position updates and win detection using bitboards.
+- **Completed:** Negamax search.
+- **Completed:** Alpha-beta pruning, with exact score (`strong`) and win/draw/loss (`weak`) modes.
+- **Available:** Command-line solver and benchmark runner compatible with Pascal Pons' test protocol.
 
-The solver currently searches legal moves recursively. Negamax changes the point of view at each ply, so a child's score is negated; alpha-beta passes the window `[-beta, -alpha]` to the child and cuts off a branch when `alpha >= beta`.
+The solver recursively explores legal moves. Negamax changes perspective after each ply, so the child's score is negated. Alpha-beta passes the window `[-beta, -alpha]` to the child and stops exploring a branch when `alpha >= beta`.
 
 ## Roadmap
 
-1. ~~Implement the `Position` bitboard representation.~~
-2. ~~Implement negamax and alpha-beta search.~~
-3. Improve search performance by adding move ordering, a transposition table, iterative deepening and null-window search, losing-move pruning, move sorting and lower bounds.
+1. ~~Implement the `Position` representation using bitboards.~~
+2. ~~Implement Negamax and alpha-beta pruning.~~
+3. Improve search performance with ~~move ordering~~, a transposition table, iterative deepening and null-window search, losing-move elimination, move sorting and lower bounds.
 4. Add a command-line player using the solver.
 
-## Project structure
+## Project Structure
 
 ```text
 connect4/
-├── Makefile
+├── Makefile               (build rules and benchmark targets)
 ├── bench/
-│   ├── bench.sh
-│   └── data/              (test sets, downloaded by `make data`)
+│   ├── bench.sh           (runs test sets, checks scores, displays performance statistics and can generate CSV files)
+│   └── data/              (test sets, downloaded with `make data`)
 ├── include/
 │   ├── game.h
+│   ├── move_ordering.h
 │   ├── solver.h
 │   └── user_interface.h
 └── src/
-    ├── game.c
+    ├── game.c             (bitboard representation, legal moves, position updates and win detection)
     ├── main_play.c
-    ├── main_solver.c
+    ├── main_solver.c      (command-line interface following the benchmark protocol)
+    ├── move_ordering.c
     ├── solver.c
-    └── user_interface.c
+    └── user_interface.c   (terminal board display and two-player game)
 ```
 
-- `src/game.c`: bitboard representation, legal moves, position updates and win detection.
-- `src/solver.c`: negamax with alpha-beta pruning.
-- `src/main_solver.c`: command-line interface for the benchmark protocol.
-- `src/user_interface.c` and `src/main_play.c`: terminal board display and two-player game.
-- `bench/bench.sh`: runs test sets, checks scores, displays performance statistics and optionally writes CSV files.
-- `Makefile`: build and benchmark targets.
-
-## Build and run
+## Building and Running
 
 The project uses GCC and Make.
 
 ```bash
-make            # build the game and solver in optimized Release mode
-make solver     # build only the solver
-make run        # build and play a two-player game
-make debug      # build both programs with -O0 and address/undefined-behavior sanitizers
-make clean      # remove the build/ directory
+make            # builds the game and solver in optimized Release mode
+make solver     # builds only the solver
+make run        # builds and starts a two-player game
+make debug      # builds both programs with -O0 and address/undefined behavior sanitizers
+make clean      # removes the build/ directory
 ```
 
 The solver executable is `build/release/c4solver`.
 
-## Benchmark
+## Benchmarking
 
-The benchmark follows Pascal Pons's test protocol. Each test file contains positions as sequences of played columns (`1` = leftmost column, e.g. `4453`) and their expected scores. The solver reads one position per line on standard input and prints:
+The benchmark follows Pascal Pons' test protocol. Each file contains positions represented as sequences of played columns (`1` = leftmost column, e.g. `4453`), along with their expected scores. The solver reads one position per line from standard input and outputs:
 
 ```text
-<position> <score> <explored_nodes> <time_in_microseconds>
+<position> <score> <nodes_explored> <time_in_microseconds>
 ```
 
-The runner checks the returned score against the expected score. In strong mode, the score must match exactly; in weak mode, only its sign (win, draw or loss) is checked.
+The runner compares the computed score with the expected score. In strong mode, the score must match exactly; in weak mode, only its sign (win, draw or loss) is checked.
 
-### Make targets
+### Make Targets
 
 ```bash
-make data                                      # download the six test sets into bench/data/
-make bench                                    # run all available test sets
-make bench LIMIT=100                          # run only the first 100 positions in each set
-make bench SET=End-Easy LIMIT=100              # run 100 positions from one test set
-make bench SET=Begin-Hard                      # run the complete Begin-Hard set
-make bench WEAK=1                              # check only win/draw/loss (passes -w to solver)
-make bench STEP=2 LABEL="alpha-beta"           # record the tutorial step and a free-form label
-make bench RESULTS=bench/alpha-beta.csv        # choose the summary CSV file
-make bench PERPOS=bench/per_position.csv       # also save the result of every position
+make data                                      # downloads the six test sets into bench/data/
+make bench                                     # runs all available test sets
+make bench LIMIT=100                           # tests only the first 100 positions of each set
+make bench SET=End-Easy LIMIT=100               # tests 100 positions from a single set
+make bench SET=Begin-Hard                       # tests the entire Begin-Hard set
+make bench WEAK=1                               # checks only win/draw/loss (passes -w to the solver)
+make bench STEP=2 LABEL="alpha-beta"            # records the tutorial step and a custom label
+make bench RESULTS=bench/alpha-beta.csv         # selects the summary CSV file
+make bench PERPOS=bench/per_position.csv        # also records the results of each individual position
 ```
 
-`SET` accepts these names (or the corresponding file names):
+`SET` accepts the following aliases (or the corresponding test filenames):
 
 | Alias | Test file |
 |---|---|
@@ -97,25 +92,25 @@ make bench PERPOS=bench/per_position.csv       # also save the result of every p
 | `Begin-Medium` | `Test_L1_R2` |
 | `Begin-Hard` | `Test_L1_R3` |
 
-`LIMIT` applies to each selected set, not to the total number of positions. Without `SET`, all six sets are run. The test data can be downloaded again with `make data`.
+`LIMIT` applies to each selected test set, not to the total number of positions. Without `SET`, all six test sets are run. Test data can be downloaded again using `make data`.
 
-### Understanding the output
+### Understanding the Results
 
-The summary table reports, for each set:
+The summary table displays the following metrics for each test set:
 
-- **Done:** number of positions processed / number expected.
-- **Errors:** number of positions whose score is incorrect (or whose output position is misaligned).
+- **Done:** number of positions processed / total expected positions.
+- **Errors:** number of incorrect scores (or output lines that do not match the expected positions).
 - **Mean time:** average solving time per position.
-- **Mean nb pos:** average number of explored search nodes per position.
-- **K pos/s:** search throughput in thousands of nodes per second (despite the abbreviated column name, this is a node rate).
+- **Mean nb pos:** average number of search nodes explored per position.
+- **K pos/s:** search throughput in thousands of nodes per second (despite the abbreviated column name, this is a node throughput metric).
 
-A successful run processes every selected position and reports zero errors. The process exit status is non-zero if a score is wrong, output is incomplete, or extra output is produced.
+A successful benchmark processes all selected positions and reports zero errors. The program returns a non-zero exit code if a score is incorrect, the output is incomplete or extra lines are produced.
 
-The default summary file is `bench/results.csv`. Each benchmark run appends one row per test set; the file uses `;` as its separator and can be opened in Excel or LibreOffice. `PERPOS` writes a separate file with one row per position, including expected and actual scores, node count and runtime.
+The default summary file is `bench/results.csv`. Each run appends one row per test set; fields are separated by `;`, allowing the file to be opened in Excel or LibreOffice. `PERPOS` generates a separate file containing one row per position, including the expected and computed scores, node count and solving time.
 
-### Running the benchmark script directly
+### Running the Benchmark Script Directly
 
-You can also bypass Make and call the runner directly:
+You can also bypass Make and invoke the script directly:
 
 ```bash
 bench/bench.sh -h
@@ -124,4 +119,4 @@ bench/bench.sh -w -n 100 Begin-Hard
 bench/bench.sh -s build/release/c4solver -o bench/results.csv -e 2 -l "alpha-beta"
 ```
 
-Useful options: `-n` limits the number of positions per set, `-t` sets a time limit in seconds per set, `-w` enables weak mode, `-o` selects the summary CSV, `-p` writes per-position results, `-e` records the tutorial step and `-l` records a label.
+Useful options: `-n` limits the number of positions per test set, `-t` sets a time limit in seconds per test set, `-w` enables weak mode, `-o` selects the summary CSV file, `-p` records per-position results, `-e` specifies the tutorial step and `-l` adds a custom label.

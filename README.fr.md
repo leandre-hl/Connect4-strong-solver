@@ -18,35 +18,30 @@ Le solveur explore récursivement les coups légaux. Negamax change le point de 
 
 1. ~~Implémenter la représentation `Position` en bitboards.~~
 2. ~~Implémenter negamax et alpha-bêta.~~
-3. Améliorer les performances de recherche avec l'ordre des coups, une table de transposition, l'approfondissement itératif et la fenêtre nulle, l'élimination des coups perdants, le tri des coups et les bornes inférieures.
+3. Améliorer les performances de recherche avec ~~l'ordre des coups~~, une table de transposition, l'approfondissement itératif et la fenêtre nulle, l'élimination des coups perdants, le tri des coups et les bornes inférieures.
 4. Ajouter un joueur en ligne de commande utilisant le solveur.
 
 ## Structure du projet
 
 ```text
 connect4/
-├── Makefile
+├── Makefile               (règles de compilation et cibles de benchmark)
 ├── bench/
-│   ├── bench.sh
+│   ├── bench.sh           (exécute les jeux de test, vérifie les scores, affiche les statistiques de performance et peut produire des fichiers CSV)
 │   └── data/              (jeux de test, téléchargés avec `make data`)
 ├── include/
 │   ├── game.h
+│   ├── move_ordering.h
 │   ├── solver.h
 │   └── user_interface.h
 └── src/
-    ├── game.c
+    ├── game.c             (représentation par bitboards, coups légaux, mise à jour des positions et détection des victoires)
     ├── main_play.c
-    ├── main_solver.c
+    ├── main_solver.c      (nterface en ligne de commande suivant le protocole du benchmark)
+    ├── move_ordering.c
     ├── solver.c
-    └── user_interface.c
+    └── user_interface.c   (affichage du plateau dans le terminal et partie à deux joueurs)
 ```
-
-- `src/game.c` : représentation par bitboards, coups légaux, mise à jour des positions et détection des victoires.
-- `src/solver.c` : recherche negamax avec élagage alpha-bêta.
-- `src/main_solver.c` : interface en ligne de commande suivant le protocole du benchmark.
-- `src/user_interface.c` et `src/main_play.c` : affichage du plateau dans le terminal et partie à deux joueurs.
-- `bench/bench.sh` : exécute les jeux de test, vérifie les scores, affiche les statistiques de performance et peut produire des fichiers CSV.
-- `Makefile` : règles de compilation et cibles de benchmark.
 
 ## Compilation et exécution
 
