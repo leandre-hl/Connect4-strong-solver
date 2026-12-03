@@ -4,12 +4,14 @@
 #include <stdbool.h>
 
 #include "game.h"
+#include "transpositon_tables.h"
 
 /* State of a solver. One instance is created per program run and reused for every
    position, so that the transposition table (added later) is allocated only once. */
 typedef struct {
     unsigned long long node_count;  /* nodes explored by the last call to solver_solve() */
-    game* games[NCOLS*NROWS];   /* game boards copies used to search a position at each depth */
+    game* games[NCOLS*NROWS];       /* game boards copies used to search a position at each depth */
+    transposition_table* table;         /* transpositon table used to store scores already computed */
 } solver;
 
 solver* solver_new(void);

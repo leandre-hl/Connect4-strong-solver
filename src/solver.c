@@ -1,7 +1,9 @@
 #include "solver.h"
 #include "game.h"
 #include "move_ordering.h"
+#include "transpositon_tables.h"
 
+#include <stdint.h>
 #include <stdlib.h>
 
 
@@ -25,11 +27,22 @@ solver* solver_new(void) {
         }
     }
 
+    s->table = malloc(sizeof(*s->table));
+    if (s->table == NULL || transposition_table_init(s->table)) {
+        for (int i = 0; i < NCOLS*NROWS; i++) {
+            free(s->games[i]);
+        }
+        free(s);
+        return NULL;
+    }
+
     s->node_count = 0;
     return s;
 }
 
 void solver_free(solver* s) {
+    transposition_table_destroy(s->table);
+
     for (int i = 0; i < NCOLS*NROWS; i++) {
         free(s->games[i]);
     }
@@ -44,18 +57,28 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
         return 0;
     }
 
+    /* Check if the position has already been computed */
+    uint64_t key = key_from_game(g);
+    int score = transposition_table_get(s->table, key);
+    if (score != TT_MISSING && score < beta) { /* Score has already been computed and we have a better upper bound */
+        beta = score;
+        if (alpha >= beta) {
+            return beta;
+        }
+    }
+
     /* Check for direct winning moves */
+    int moves[NCOLS];
+    int nb_moves = get_ordered_moves(g, moves);
+
     uint64_t winning_positions = compute_winning_positions(g);
     if (winning_positions != 0) {
-        for (int col = 0; col < NCOLS; col++) {
-            if (!is_valid_move(g, col))
-                continue;
+        for (int i = 0; i < nb_moves; i++) {
+            int col = moves[i];
 
             uint64_t move = g->mask + bottom_mask[col];
 
             if (winning_positions & move) {
-                int score;      /* Score must be strictly negative because current player is losing */
-
                 if (weak) {     /* Weak solver */
                     score = 1;
                 }
@@ -65,35 +88,32 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
                     score = MAX_SCORE - nb_full_moves; 
                 }
                 
+                transposition_table_put(s->table, key, score);
                 return score;
             }
         }
     }
     
     /* Else explore every move */
-    int score;
     game* g_copy;
-
-    int moves[NCOLS];
-    int nb_moves = get_ordered_moves(g, moves);
     
     for(int i = 0; i < nb_moves; i++) {
         int col = moves[i];
         
-        if (is_valid_move(g, col)) {
-            g_copy = s->games[g->nb_half_moves];
-            drop_piece_and_copy(g, g_copy, col);
-            
-            score = - alphabeta(s, g_copy, -beta, -alpha, weak);
-            if (score > alpha) {
-                alpha = score;
-                if (alpha >= beta) {
-                    return alpha;
-                }
+        
+        g_copy = s->games[g->nb_half_moves];
+        drop_piece_and_copy(g, g_copy, col);
+        
+        score = - alphabeta(s, g_copy, -beta, -alpha, weak);
+        if (score > alpha) {
+            alpha = score;
+            if (alpha >= beta) {
+                return alpha;
             }
         }
     }
 
+    transposition_table_put(s->table, key, alpha);
     return alpha;
 }
 

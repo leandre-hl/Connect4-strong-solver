@@ -18,7 +18,7 @@ Le solveur explore récursivement les coups légaux. Negamax change le point de 
 
 1. ~~Implémenter la représentation `Position` en bitboards.~~
 2. ~~Implémenter negamax et alpha-bêta.~~
-3. Améliorer les performances de recherche avec ~~l'ordre des coups~~, une table de transposition, l'approfondissement itératif et la fenêtre nulle, l'élimination des coups perdants, le tri des coups et les bornes inférieures.
+3. Améliorer les performances de recherche avec ~~l'ordre des coups~~, ~~une table de transposition~~, l'approfondissement itératif et la fenêtre nulle, l'élimination des coups perdants, le tri des coups et les bornes inférieures.
 4. Ajouter un joueur en ligne de commande utilisant le solveur.
 
 ## Structure du projet
