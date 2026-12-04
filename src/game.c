@@ -109,39 +109,6 @@ bool has_won(game* g) {
     return false;
 }
 
-/* return a bitmap of all the winning free spots making an alignment */
-uint64_t compute_winning_positions(game* g) {
-    // vertical;
-    uint64_t r = (g->position << 1) & (g->position << 2) & (g->position << 3);
-
-    //horizontal
-    uint64_t p = (g->position << (NROWS + 1)) & (g->position << 2 * (NROWS + 1));
-    r |= p & (g->position << 3 * (NROWS + 1));
-    r |= p & (g->position >> (NROWS + 1));
-    p = (g->position >> (NROWS + 1)) & (g->position >> 2 * (NROWS + 1));
-    r |= p & (g->position << (NROWS + 1));
-    r |= p & (g->position >> 3 * (NROWS + 1));
-
-    //diagonal 1
-    p = (g->position << NROWS) & (g->position << 2 * NROWS);
-    r |= p & (g->position << 3 * NROWS);
-    r |= p & (g->position >> NROWS);
-    p = (g->position >> NROWS) & (g->position >> 2 * NROWS);
-    r |= p & (g->position << NROWS);
-    r |= p & (g->position >> 3 * NROWS);
-
-    //diagonal 2
-    p = (g->position << (NROWS + 2)) & (g->position << 2 * (NROWS + 2));
-    r |= p & (g->position << 3 * (NROWS + 2));
-    r |= p & (g->position >> (NROWS + 2));
-    p = (g->position >> (NROWS + 2)) & (g->position >> 2 * (NROWS + 2));
-    r |= p & (g->position << (NROWS + 2));
-    r |= p & (g->position >> 3 * (NROWS + 2));
-
-    return r & (board_mask ^ g->mask);
-}
-
-
 game* load_position_from_sequence(const char* sequence) {
     game* g = init_game();
 

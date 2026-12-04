@@ -48,7 +48,6 @@ bool is_valid_move(game* g, int col);
 void drop_piece(game* g, int col);
 void drop_piece_and_copy(game* g_src, game* g_dest, int col);
 bool has_won(game* g);
-uint64_t compute_winning_positions(game* g);
 /* Builds a position from a sequence of columns numbered 1 to 7 (e.g. "4453").
    Returns NULL if the sequence is invalid: unknown column, full column, or moves after a win. */
 game* load_position_from_sequence(const char* sequence);

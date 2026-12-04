@@ -18,7 +18,7 @@ The solver recursively explores legal moves. Negamax changes perspective after e
 
 1. ~~Implement the `Position` representation using bitboards.~~
 2. ~~Implement Negamax and alpha-beta pruning.~~
-3. Improve search performance with ~~move ordering~~, ~~a transposition table~~, iterative deepening and null-window search, losing-move elimination, move sorting and lower bounds.
+3. Improve search performance with ~~move ordering~~, ~~a transposition table~~, ~~iterative deepening and null-window search~~, ~~losing-move elimination~~, move sorting and lower bounds.
 4. Add a command-line player using the solver.
 
 ## Project Structure

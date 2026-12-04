@@ -7,10 +7,6 @@
 #include <stdlib.h>
 
 
-#define MAX_MOVES ((NCOLS * NROWS + 1)/2)
-#define MAX_SCORE (MAX_MOVES + 1)
-
-
 solver* solver_new(void) {
     solver* s = malloc(sizeof(*s));
     if (s == NULL) return NULL;
@@ -29,6 +25,8 @@ solver* solver_new(void) {
 
     s->table = malloc(sizeof(*s->table));
     if (s->table == NULL || transposition_table_init(s->table)) {
+        free(s->table);
+
         for (int i = 0; i < NCOLS*NROWS; i++) {
             free(s->games[i]);
         }
@@ -67,6 +65,7 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
         }
     }
 
+
     /* Check for direct winning moves */
     int moves[NCOLS];
     int nb_moves = get_ordered_moves(g, moves);
@@ -84,8 +83,10 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
                 }
                 else {          /* Strong solver */
                     int nb_full_moves = (g->nb_half_moves)/2 + 1;
+                    int max_moves = (NCOLS * NROWS + 1)/2;
+                    int max_score = max_moves + 1;
 
-                    score = MAX_SCORE - nb_full_moves; 
+                    score = max_score - nb_full_moves; 
                 }
                 
                 transposition_table_put(s->table, key, score);
@@ -93,13 +94,44 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
             }
         }
     }
+
+    /* Tighten alpha-beta bounds using theoretical score limits */
+    int remaining = NCOLS * NROWS - g->nb_half_moves;
+    int min_score = -(remaining / 2);
+    int max_score = (remaining - 1) / 2;
+
+    if (!weak) {
+        if (alpha < min_score) {
+            alpha = min_score;
+            if (alpha >= beta)
+                return alpha;
+        }
+
+        if (beta > max_score) {
+            beta = max_score;
+            if (alpha >= beta)
+                return beta;
+        }
+    }
     
-    /* Else explore every move */
+    
+    uint64_t non_losing_moves = possible_non_losing_moves(g);
+    
+    /* No non losing move : the game is lost */
+    if (non_losing_moves == 0) {
+        return min_score;
+    }
+    
+    /* Else explore every non directly losing move */
     game* g_copy;
     
+
     for(int i = 0; i < nb_moves; i++) {
         int col = moves[i];
-        
+        uint64_t move = g->mask + bottom_mask[col];
+
+        if (!(non_losing_moves & move))
+            continue;
         
         g_copy = s->games[g->nb_half_moves];
         drop_piece_and_copy(g, g_copy, col);
@@ -123,17 +155,32 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
 int solver_solve(solver* s, game* g, bool weak) {
     s->node_count = 0;
 
-
-    int alpha, beta;
-
+    int min, max;
     if (weak) {     /* Weak solver */
-        alpha = - 1;
-        beta  = + 1;
+        min = - 1;
+        max  = + 1;
     }
     else {          /* Strong solver */
-        alpha = - MAX_MOVES;
-        beta  = + MAX_MOVES;
+        min = - (NCOLS*NROWS - g->nb_half_moves) / 2;
+        max = (NCOLS*NROWS + 1 - g->nb_half_moves) / 2;
     }
 
-    return alphabeta(s, g, alpha, beta, weak);
+    /* Null window search */
+    while (min < max) {
+        int med = min + (max - min)/2;
+        if (med <= 0 && min/2 < med)
+            med = min/2;
+        else if (med >= 0 && max/2 > med)
+            med = max/2;
+
+        int r = alphabeta(s, g, med, med + 1, weak);
+        if (r <= med) {
+            max = r;
+        }
+        else {
+            min = r;
+        }
+    }
+
+    return min;
 }

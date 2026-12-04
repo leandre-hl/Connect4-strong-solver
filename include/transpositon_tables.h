@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define TRANSPOSITION_TABLE_SIZE 1048583   /* Prime number near 2^30 */
+#define TRANSPOSITION_TABLE_SIZE 1048583   /* Prime number near 2^20 */
 #define TT_MISSING -128
 
 typedef struct {
