@@ -1,23 +1,57 @@
 #include "move_ordering.h"
+#include <stdint.h>
 
 /* Center-first move ordering */
 static const int center_order[NCOLS] = {
     3, 2, 4, 1, 5, 0, 6
 };
 
-int get_ordered_moves(game* g, int moves[NCOLS]) {
+/* Counts number of bit set to one in a 64bits integer */
+int population_count(uint64_t m) {
+    int c = 0;
+    for (c=0; m; c++) m &= m-1;
+    return c;
+}
+
+int move_score(game* g, uint64_t move) {
+    g->position ^= move;
+    int score = population_count(compute_winning_positions(g));
+    g->position ^= move;
+
+    return score;
+}
+
+
+void insert_in_sorted(int col, int score, int cols[NCOLS], int scores[NCOLS], int count) {
+    int i = count;
+    while (i>0 && score > scores[i-1]) {
+        scores[i] = scores[i - 1];
+        cols[i] = cols[i - 1];
+        i--;
+    }
+
+    cols[i] = col;
+    scores[i] = score;
+}
+
+
+int get_ordered_moves(game* g, uint64_t allowed_moves, int cols[NCOLS]) {
     int count = 0;
+    int scores[NCOLS];
 
     for (int i = 0; i < NCOLS; i++) {
         int col = center_order[i];
+        uint64_t move = (g->mask + bottom_mask[col]) & ~g->mask;
 
-        if (is_valid_move(g, col)) {
-            moves[count++] = col;
+        if (allowed_moves & move) {
+            insert_in_sorted(col, move_score(g, move), cols, scores, count);
+            count++;
         }
     }
 
     return count;
 }
+
 
 
 

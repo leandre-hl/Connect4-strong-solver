@@ -67,13 +67,10 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
 
 
     /* Check for direct winning moves */
-    int moves[NCOLS];
-    int nb_moves = get_ordered_moves(g, moves);
-
     uint64_t winning_positions = compute_winning_positions(g);
     if (winning_positions != 0) {
-        for (int i = 0; i < nb_moves; i++) {
-            int col = moves[i];
+        for (int col = 0; col < NCOLS; col++) {
+            if (!is_valid_move(g, col)) continue;
 
             uint64_t move = g->mask + bottom_mask[col];
 
@@ -114,20 +111,23 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
         }
     }
     
-    
     uint64_t non_losing_moves = possible_non_losing_moves(g);
     
     /* No non losing move : the game is lost */
     if (non_losing_moves == 0) {
+        if (weak) return -1;
         return min_score;
     }
+    
     
     /* Else explore every non directly losing move */
     game* g_copy;
     
+    int cols[NCOLS];
+    int nb_moves = get_ordered_moves(g, non_losing_moves, cols);
 
     for(int i = 0; i < nb_moves; i++) {
-        int col = moves[i];
+        int col = cols[i];
         uint64_t move = g->mask + bottom_mask[col];
 
         if (!(non_losing_moves & move))

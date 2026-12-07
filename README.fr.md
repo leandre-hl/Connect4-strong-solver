@@ -14,12 +14,12 @@ Un solveur de Puissance 4 écrit en C, suivant le tutoriel de Pascal Pons [Solvi
 
 Le solveur explore récursivement les coups légaux. Negamax change le point de vue à chaque demi-coup : le score de l'enfant est donc opposé. Alpha-bêta transmet à l'enfant la fenêtre `[-beta, -alpha]` et interrompt l'exploration d'une branche lorsque `alpha >= beta`.
 
-## Feuille de route
+## Roadmap
 
-1. ~~Implémenter la représentation `Position` en bitboards.~~
-2. ~~Implémenter negamax et alpha-bêta.~~
-3. Améliorer les performances de recherche avec ~~l'ordre des coups~~, ~~une table de transposition~~, l'approfondissement itératif et la fenêtre nulle, l'élimination des coups perdants, le tri des coups et les bornes inférieures.
-4. Ajouter un joueur en ligne de commande utilisant le solveur.
+1. ~~Implement the `Position` representation using bitboards.~~
+2. ~~Implement negamax and alpha-beta pruning.~~
+3. Improve search performance with ~~move ordering~~, ~~a transposition table~~, ~~iterative deepening and null-window search~~, ~~losing move pruning~~, ~~improved move ordering~~, transposition table optimizations, and lower bounds in the transposition table.
+4. Add a command-line player powered by the solver.
 
 ## Structure du projet
 

@@ -4,11 +4,11 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define TRANSPOSITION_TABLE_SIZE 1048583   /* Prime number near 2^20 */
+#define TRANSPOSITION_TABLE_SIZE (1 << 23) + 9   /* Prime number near 2^23. Must at least be odd for optimisation. */
 #define TT_MISSING -128
 
 typedef struct {
-    uint64_t* entries;
+    uint32_t* entries;
 } transposition_table;
 
 /*
