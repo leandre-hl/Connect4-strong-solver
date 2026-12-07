@@ -6,18 +6,29 @@
 #define KEY_MASK 0x00FFFFFFFFFFFFFFULL
 
 int transposition_table_init(transposition_table* table) {
-    table->entries = calloc(TRANSPOSITION_TABLE_SIZE, sizeof(uint64_t));
-    
-    return table->entries == NULL;
+    table->keys = malloc(TRANSPOSITION_TABLE_SIZE * sizeof(*table->keys));
+    table->values = malloc(TRANSPOSITION_TABLE_SIZE * sizeof(*table->values));
+
+    if (table->keys == NULL || table->values == NULL) {
+        free(table->keys);
+        free(table->values);
+        table->keys = NULL;
+        table->values = NULL;
+        return 1;
+    }
+
+    transposition_table_reset(table);
+    return 0;
 }
 
 void transposition_table_destroy(transposition_table* table) {
-    free(table->entries);
-    table->entries = NULL;
+    free(table->keys);
+    free(table->values);
 }
 
 void transposition_table_reset(transposition_table* table) {
-    memset(table->entries, 0, TRANSPOSITION_TABLE_SIZE * sizeof(uint64_t));
+    memset(table->keys, 0, TRANSPOSITION_TABLE_SIZE * sizeof(*table->keys));
+    memset(table->values, (uint8_t)TT_MISSING, TRANSPOSITION_TABLE_SIZE * sizeof(*table->values));
 }
 
 void transposition_table_put(transposition_table* table, uint64_t key, int8_t value) {
@@ -25,8 +36,9 @@ void transposition_table_put(transposition_table* table, uint64_t key, int8_t va
 
     size_t index = key % TRANSPOSITION_TABLE_SIZE;
 
-    /* Pack the 56-bit key and the 8-bit value into a single 64-bit entry. */
-    table->entries[index] = key | ((uint64_t)value << 56);
+    /* We can save only the 32 firt bits of key thanks to Chineese remainder theorem */
+    table->keys[index] = key;
+    table->values[index] = value;
 }
 
 int8_t transposition_table_get(const transposition_table* table, uint64_t key) {
@@ -34,13 +46,9 @@ int8_t transposition_table_get(const transposition_table* table, uint64_t key) {
 
     size_t index = key % TRANSPOSITION_TABLE_SIZE;
 
-    uint64_t entry = table->entries[index];
-
-    uint64_t stored_key = entry & KEY_MASK;
-    int8_t  stored_value = (int8_t)(entry >> 56);
-
-    if (stored_key == key) {
-        return stored_value;
+    
+    if (table->values[index] != (uint8_t)TT_MISSING && table->keys[index] == (uint32_t)key) {
+        return table->values[index];
     }
 
     return TT_MISSING;

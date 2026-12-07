@@ -18,7 +18,7 @@ Le solveur explore récursivement les coups légaux. Negamax change le point de 
 
 1. ~~Implement the `Position` representation using bitboards.~~
 2. ~~Implement negamax and alpha-beta pruning.~~
-3. Improve search performance with ~~move ordering~~, ~~a transposition table~~, ~~iterative deepening and null-window search~~, ~~losing move pruning~~, ~~improved move ordering~~, transposition table optimizations, and lower bounds in the transposition table.
+3. Improve search performance with ~~move ordering~~, ~~a transposition table~~, ~~iterative deepening and null-window search~~, ~~losing move pruning~~, ~~improved move ordering~~, ~~transposition table optimization~~, and lower bounds in the transposition table.
 4. Add a command-line player powered by the solver.
 
 ## Structure du projet
