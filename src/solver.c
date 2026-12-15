@@ -95,7 +95,7 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     }
 
     /* Check if the position has already been computed */
-    uint64_t key = key_from_game(g);
+    uint64_t key = canonical_key_from_game(g);   /* a position and its mirror share their entry */
     bool is_lower_bound;
     int score = transposition_table_get(s->table, key, &is_lower_bound);
     if (score != TT_MISSING) {

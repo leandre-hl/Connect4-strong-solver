@@ -30,6 +30,7 @@ extern bool masks_ready;
 
 /* Bitboards use NROWS + 1 bits per column (one sentinel bit on top). */
 _Static_assert(NCOLS * (NROWS + 1) <= 64, "board too large for a 64-bit bitboard");
+_Static_assert(NCOLS % 2 == 1, "mirror_key() assumes an odd number of columns");
 
 typedef struct {
     uint64_t position;   /* bitboard representing the stones of the current player */
@@ -43,6 +44,13 @@ void free_game(game* g);
 void copy_game(game* g_src, game* g_dest);
 
 uint64_t key_from_game(game* g);
+
+/* Key of the mirrored position (columns reversed left <-> right). */
+uint64_t mirror_key(uint64_t key);
+
+/* Same key for a position and its mirror (the smaller of the two): both have the same score,
+   so using it in the transposition table halves the number of distinct positions to solve. */
+uint64_t canonical_key_from_game(game* g);
 
 bool is_valid_move(game* g, int col);
 void drop_piece(game* g, int col);
