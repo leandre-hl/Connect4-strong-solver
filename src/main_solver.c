@@ -9,6 +9,7 @@
  *
  * Invalid lines are reported on standard error and skipped.
  * Option -w: weak solver (only the sign of the score is required).
+ * Option -j N: use N threads (default 1: sequential solver).
  */
 
 #define _POSIX_C_SOURCE 200809L   /* clock_gettime() is hidden by -std=c11 otherwise */
@@ -20,6 +21,8 @@
 
 #include "game.h"
 #include "solver.h"
+#include "parallel_solver.h"
+#include <stdlib.h>
 
 /* Current time in whole microseconds (the same unit and truncation as the blog's benchmark). */
 static unsigned long long now_us(void) {
@@ -30,18 +33,23 @@ static unsigned long long now_us(void) {
 
 int main(int argc, char** argv) {
     bool weak = false;
+    int nb_threads = 1;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-w") == 0) {
             weak = true;
+        } else if (strcmp(argv[i], "-j") == 0 && i + 1 < argc && atoi(argv[i + 1]) >= 1) {
+            nb_threads = atoi(argv[++i]);
         } else {
-            fprintf(stderr, "usage: %s [-w] < positions > results\n", argv[0]);
+            fprintf(stderr, "usage: %s [-w] [-j threads] < positions > results\n", argv[0]);
             return 2;
         }
     }
 
-    solver* s = solver_new();   /* allocated once for the whole run, not once per position */
-    if (s == NULL) {
+    /* allocated once for the whole run, not once per position */
+    solver* s = nb_threads == 1 ? solver_new() : NULL;
+    parallel_solver* ps = nb_threads > 1 ? parallel_solver_new(nb_threads) : NULL;
+    if (s == NULL && ps == NULL) {
         fprintf(stderr, "not enough memory\n");
         return 1;
     }
@@ -74,14 +82,16 @@ int main(int argc, char** argv) {
         }
 
         unsigned long long start = now_us();
-        int score = solver_solve(s, g, weak);
+        int score = ps != NULL ? parallel_solver_solve(ps, g, weak) : solver_solve(s, g, weak);
         unsigned long long end = now_us();
+        unsigned long long nodes = ps != NULL ? parallel_solver_node_count(ps) : s->node_count;
 
-        printf("%s %d %llu %llu\n", line, score, s->node_count, end - start);
+        printf("%s %d %llu %llu\n", line, score, nodes, end - start);
 
         free_game(g);
     }
 
-    solver_free(s);
+    if (s != NULL) solver_free(s);
+    parallel_solver_free(ps);
     return 0;
 }

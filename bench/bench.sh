@@ -22,6 +22,7 @@
 #   -e STEP     blog part number being tested (3 to 12), written in the CSV
 #   -l TEXT     free comment, written in the CSV
 #   -p FILE     write one line per position to this CSV file (overwritten)
+#   -j N        run the solver with N threads (default: 1, sequential)
 #   -h          this help
 #
 # SET is Test_L3_R1, L3_R1 or End-Easy (same for the five others); default: all.
@@ -38,6 +39,7 @@ DATA_DIR=bench/data
 LIMIT=0
 TIME_LIMIT=0
 WEAK=0
+THREADS=1
 OUT_CSV=
 PP_CSV=
 STEP=
@@ -138,6 +140,7 @@ run_set() {
 
     local cmd=("$SOLVER")
     (( WEAK )) && cmd+=(-w)
+    (( THREADS > 1 )) && cmd+=(-j "$THREADS")
     (( TIME_LIMIT > 0 )) && cmd=(timeout "$TIME_LIMIT" "${cmd[@]}")
 
     "${cmd[@]}" < "$TMP/$set.in" > "$out" 2> "$err"
@@ -152,13 +155,14 @@ main() {
     if [[ ${1:-} == download ]]; then download; exit 0; fi
 
     local opt
-    while getopts "s:d:n:t:wo:e:l:p:h" opt; do
+    while getopts "s:d:n:t:wj:o:e:l:p:h" opt; do
         case $opt in
             s) SOLVER=$OPTARG ;;
             d) DATA_DIR=$OPTARG ;;
             n) LIMIT=$OPTARG ;;
             t) TIME_LIMIT=$OPTARG ;;
             w) WEAK=1 ;;
+            j) THREADS=$OPTARG ;;
             o) OUT_CSV=$OPTARG ;;
             e) STEP=$OPTARG ;;
             l) LABEL=$OPTARG ;;
@@ -169,7 +173,7 @@ main() {
     done
     shift $((OPTIND - 1))
 
-    [[ $LIMIT =~ ^[0-9]+$ && $TIME_LIMIT =~ ^[0-9]+$ ]] || { echo "-n and -t take integers" >&2; exit 2; }
+    [[ $LIMIT =~ ^[0-9]+$ && $TIME_LIMIT =~ ^[0-9]+$ && $THREADS =~ ^[1-9][0-9]*$ ]] || { echo "-n, -t and -j take integers" >&2; exit 2; }
     [[ -z $STEP || $STEP =~ ^[0-9]+$ ]] || { echo "-e takes the blog part number (an integer)" >&2; exit 2; }
     [[ -x $SOLVER ]] || { echo "solver not found or not executable: $SOLVER" >&2; exit 2; }
 

@@ -7,13 +7,13 @@
 #include <stdlib.h>
 
 
-solver* solver_new(void) {
-    solver* s = malloc(sizeof(*s));
+solver* solver_new_shared(transposition_table* table) {
+    solver* s = calloc(1, sizeof(*s));
     if (s == NULL) return NULL;
 
     for (int i = 0; i < NCOLS*NROWS; i++) {
         s->games[i] = malloc(sizeof(*s->games[i]));
-        
+
         if (s->games[i] == NULL) {
             for (int j = 0; j < i; j++) {
                 free(s->games[j]);
@@ -23,23 +23,36 @@ solver* solver_new(void) {
         }
     }
 
-    s->table = malloc(sizeof(*s->table));
-    if (s->table == NULL || transposition_table_init(s->table)) {
-        free(s->table);
+    s->table = table;
+    s->owns_table = false;
+    return s;
+}
 
-        for (int i = 0; i < NCOLS*NROWS; i++) {
-            free(s->games[i]);
-        }
-        free(s);
+solver* solver_new(void) {
+    transposition_table* table = malloc(sizeof(*table));
+    if (table == NULL) return NULL;
+
+    if (transposition_table_init(table)) {
+        free(table);
         return NULL;
     }
 
-    s->node_count = 0;
+    solver* s = solver_new_shared(table);
+    if (s == NULL) {
+        transposition_table_destroy(table);
+        free(table);
+        return NULL;
+    }
+
+    s->owns_table = true;
     return s;
 }
 
 void solver_free(solver* s) {
-    transposition_table_destroy(s->table);
+    if (s->owns_table) {
+        transposition_table_destroy(s->table);
+        free(s->table);
+    }
 
     for (int i = 0; i < NCOLS*NROWS; i++) {
         free(s->games[i]);
@@ -47,8 +60,34 @@ void solver_free(solver* s) {
     free(s);
 }
 
+/* True if another worker has narrowed the score interval so that our probe is useless. */
+static inline bool probe_is_obsolete(const solver* s) {
+    if (s->ctrl == NULL) return false;
+    return s->probe >= atomic_load_explicit(&s->ctrl->hi, memory_order_relaxed)
+        || s->probe <  atomic_load_explicit(&s->ctrl->lo, memory_order_relaxed);
+}
+
+/* Perturbs the move ordering of a worker (deterministically, from the position) so that two
+   workers searching the same probe do not follow exactly the same path. */
+static inline void diversify_moves(const solver* s, uint64_t key, int* cols, int nb_moves) {
+    if (s->variant == 0 || nb_moves < 2) return;
+
+    uint64_t h = (key + (uint64_t)s->variant) * 0x9E3779B97F4A7C15ULL;
+    if ((h >> 62) == 0) {   /* ~1 node out of 4: try the second best move first */
+        int tmp = cols[0];
+        cols[0] = cols[1];
+        cols[1] = tmp;
+    }
+}
+
 int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     s->node_count++;
+
+    /* Parallel search: cheaply poll (every 1024 nodes) whether our probe is still useful */
+    if (s->ctrl != NULL && (s->node_count & 1023) == 0 && probe_is_obsolete(s)) {
+        s->aborted = true;
+    }
+    if (s->aborted) return 0;
 
     /* If game is a draw */
     if (g->nb_half_moves >= NCOLS*NROWS) {  
@@ -57,14 +96,22 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
 
     /* Check if the position has already been computed */
     uint64_t key = key_from_game(g);
-    int score = transposition_table_get(s->table, key);
-    if (score != TT_MISSING && score < beta) { /* Score has already been computed and we have a better upper bound */
-        beta = score;
-        if (alpha >= beta) {
-            return beta;
+    bool is_lower_bound;
+    int score = transposition_table_get(s->table, key, &is_lower_bound);
+    if (score != TT_MISSING) {
+        if (is_lower_bound) {   /* True score >= score */
+            if (alpha < score) {
+                alpha = score;
+                if (alpha >= beta) return alpha;
+            }
+        }
+        else {                  /* True score <= score */
+            if (beta > score) {
+                beta = score;
+                if (alpha >= beta) return beta;
+            }
         }
     }
-
 
     /* Check for direct winning moves */
     uint64_t winning_positions = compute_winning_positions(g);
@@ -86,7 +133,6 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
                     score = max_score - nb_full_moves; 
                 }
                 
-                transposition_table_put(s->table, key, score);
                 return score;
             }
         }
@@ -125,6 +171,7 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     
     int cols[NCOLS];
     int nb_moves = get_ordered_moves(g, non_losing_moves, cols);
+    diversify_moves(s, key, cols, nb_moves);
 
     for(int i = 0; i < nb_moves; i++) {
         int col = cols[i];
@@ -137,15 +184,19 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
         drop_piece_and_copy(g, g_copy, col);
         
         score = - alphabeta(s, g_copy, -beta, -alpha, weak);
+        if (s->aborted) return 0;   /* garbage result: do not use it, and never store it in the table */
         if (score > alpha) {
             alpha = score;
             if (alpha >= beta) {
+                /* Beta cutoff: the true score is at least alpha */
+                transposition_table_put(s->table, key, alpha, true);
                 return alpha;
             }
         }
     }
 
-    transposition_table_put(s->table, key, alpha);
+    /* Fail low: every move scored <= alpha, so alpha is an upper bound */
+    transposition_table_put(s->table, key, alpha, false);
     return alpha;
 }
 

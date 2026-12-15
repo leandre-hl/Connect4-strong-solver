@@ -30,15 +30,19 @@ connect4/
 │   ├── bench.sh           (runs test sets, checks scores, displays performance statistics and can generate CSV files)
 │   └── data/              (test sets, downloaded with `make data`)
 ├── include/
+│   ├── ai_player.h
 │   ├── game.h
 │   ├── move_ordering.h
+│   ├── parallel_solver.h
 │   ├── solver.h
 │   └── user_interface.h
 └── src/
+    ├── ai_player.c        (computer opponent built on the solver)
     ├── game.c             (bitboard representation, legal moves, position updates and win detection)
     ├── main_play.c
     ├── main_solver.c      (command-line interface following the benchmark protocol)
     ├── move_ordering.c
+    ├── parallel_solver.c  (multithreaded solver)
     ├── solver.c
     └── user_interface.c   (terminal board display and two-player game)
 ```
@@ -51,11 +55,34 @@ The project uses GCC and Make.
 make            # builds the game and solver in optimized Release mode
 make solver     # builds only the solver
 make run        # builds and starts a two-player game
+make run-ai     # builds and starts a game against the solver
 make debug      # builds both programs with -O0 and address/undefined behavior sanitizers
 make clean      # removes the build/ directory
 ```
 
 The solver executable is `build/release/c4solver`.
+
+## Multithreading
+
+The solver can use several threads (shared transposition table, each thread probing a different score; see [parallel_solver.h](include/parallel_solver.h)). The result is identical to the sequential solver. It pays off on hard positions only (about 8 threads is a good value); on easy ones, thread creation costs more than it saves.
+
+```bash
+build/release/c4solver < positions.txt          # sequential (default)
+build/release/c4solver -j 8 < positions.txt     # 8 threads
+build/release/c4solver -w -j 8 < positions.txt  # weak mode, 8 threads
+make bench SET=Begin-Medium LIMIT=20 THREADS=8  # benchmark with 8 threads
+```
+
+## Playing against the solver
+
+```bash
+make run-ai                         # you are YELLOW and play first
+make run-ai ARGS="--second"         # the solver plays first, you are RED
+make run-ai ARGS="-j 8"             # the solver uses 8 threads
+make run                            # two human players
+```
+
+Enter a column number (`0`-`6`) on your turn. After each move the solver shows its evaluation of every column (positive = the player to move wins, negative = loses). The solver always uses the strong solver, so it plays perfectly, but the first moves of a game can take minutes to solve (much less with `-j 8`); later moves are fast.
 
 ## Benchmarking
 
@@ -76,6 +103,7 @@ make bench LIMIT=100                           # tests only the first 100 positi
 make bench SET=End-Easy LIMIT=100               # tests 100 positions from a single set
 make bench SET=Begin-Hard                       # tests the entire Begin-Hard set
 make bench WEAK=1                               # checks only win/draw/loss (passes -w to the solver)
+make bench THREADS=8                            # runs the solver with 8 threads
 make bench STEP=2 LABEL="alpha-beta"            # records the tutorial step and a custom label
 make bench RESULTS=bench/alpha-beta.csv         # selects the summary CSV file
 make bench PERPOS=bench/per_position.csv        # also records the results of each individual position
