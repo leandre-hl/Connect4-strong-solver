@@ -2,17 +2,167 @@
 
 # Puissance 4 — Solveur fort
 
-Un solveur de Puissance 4 écrit en C, suivant le tutoriel de Pascal Pons [Solving Connect 4: How to Build a Perfect AI](http://blog.gamesolver.org/solving-connect-four/).
+Un solveur de Puissance 4 écrit en C. Il calcule le score exact de n'importe quelle position du plateau 7 × 6 et joue parfaitement. Il suit le tutoriel de Pascal Pons, [Solving Connect 4: How to Build a Perfect AI](http://blog.gamesolver.org/solving-connect-four/), avec quelques améliorations : multithreading, coupures anticipées par la table de transposition et bibliothèque d'ouvertures.
 
-## État actuel
+## Score d'une position
 
-- **Terminé :** représentation du plateau 7 × 6 par bitboards de 64 bits (avec un bit sentinelle par colonne).
-- **Terminé :** génération des coups, mise à jour des positions et détection des victoires avec les bitboards.
-- **Terminé :** recherche negamax.
-- **Terminé :** élagage alpha-bêta, avec les modes score exact (`strong`) et victoire/nul/défaite (`weak`).
-- **Disponible :** solveur en ligne de commande et lanceur de benchmark compatibles avec le protocole de test de Pascal Pons.
+Le score est donné du point de vue du joueur au trait, en supposant que les deux joueurs jouent parfaitement :
 
-Le solveur explore récursivement les coups légaux. Negamax change de point de vue à chaque demi-coup : le score de l'enfant est donc opposé. Alpha-bêta transmet à l'enfant la fenêtre `[-beta, -alpha]` et interrompt l'exploration d'une branche lorsque `alpha >= beta`.
+- positif s'il gagne : 22 moins le nombre de pions qu'il a joués au moment de gagner (plus la victoire est rapide, plus le score est élevé) ;
+- 0 pour un match nul ;
+- négatif s'il perd : le nombre de pions joués par le gagnant, moins 22.
+
+Le mode faible (`weak`) ne donne que le résultat (−1, 0 ou +1). Il est beaucoup plus rapide.
+
+## Techniques utilisées
+
+| Technique | Où | Pourquoi |
+|---|---|---|
+| Bitboards de 64 bits (un bit sentinelle par colonne) | [game.h](include/game.h) | coups, détection des alignements et clés en quelques opérations sur des entiers |
+| Negamax avec élagage alpha-bêta | [solver.c](src/solver.c) | coupe les branches qui ne peuvent pas changer le résultat |
+| Recherches à fenêtre nulle successives | [solver.h](include/solver.h) | chaque recherche répond à « score > t ? » et coupe beaucoup plus qu'une fenêtre large |
+| Ordre des coups : nombre de menaces créées, puis colonnes centrales | [move_ordering.c](src/move_ordering.c) | le premier coup essayé est presque toujours le meilleur |
+| Suppression des coups directement perdants | [game.h](include/game.h) | élimine les coups qui laissent l'adversaire gagner au coup suivant |
+| Table de transposition sans verrou, bornes inférieures et supérieures | [transposition_table.h](include/transposition_table.h) | une même position est atteinte par de nombreux ordres de coups |
+| Clé canonique (une position et son miroir partagent leur entrée) | [game.h](include/game.h) | moitié moins de positions à résoudre |
+| Coupures anticipées par la table (*Enhanced Transposition Cutoffs*) | [solver.c](src/solver.c) | un fils déjà connu peut couper le nœud sans aucune recherche |
+| Multithreading : ABDADA et *Young Brothers Wait* | [parallel_solver.h](include/parallel_solver.h) | les threads se répartissent l'arbre d'une même recherche |
+| Bibliothèque d'ouvertures | [opening_book.h](include/opening_book.h) | les premiers coups, les plus coûteux, sont lus au lieu d'être calculés |
+
+## Compilation
+
+Le projet utilise GCC et Make. `make help` liste toutes les cibles et leurs variables.
+
+```bash
+make            # jeu (connect4) et solveur (c4solver), optimisés, dans build/release/
+make debug      # les deux dans build/debug/, avec -O0 et les sanitizers address/undefined
+make clean      # supprime build/
+```
+
+## Jouer contre le solveur
+
+```bash
+make run-ai                         # vous êtes JAUNE et jouez en premier
+make run-ai ARGS="--second"         # le solveur joue en premier, vous êtes ROUGE
+make run-ai ARGS="--exact"          # affiche le score exact de chaque coup (plus lent mais toujours fluide)
+make run-ai ARGS="-w"               # solveur faible : victoire, nul ou défaite seulement
+make run-ai ARGS="--no-book"        # sans la bibliothèque d'ouvertures
+make run-ai ARGS="-j 8"             # 8 threads (par défaut : autant que de cœurs)
+make run                            # deux joueurs humains
+```
+
+Les options se combinent, par exemple `ARGS="--second -w -j 4"`. Par défaut, le solveur utilise autant de threads que la machine a de cœurs.
+
+Avec `-w`, le solveur ne calcule que le résultat de chaque coup (+1 gagne, 0 nul, −1 perd), ce qui est beaucoup plus rapide. Il joue toujours un coup gagnant s'il en existe un, mais il ne distingue plus une victoire rapide d'une victoire lente : il ne cherche donc plus à gagner le plus vite possible, ni à retarder sa défaite.
+
+À votre tour, entrez un numéro de colonne (`0` à `6`). Le solveur affiche son évaluation de chaque colonne : un score positif signifie que le joueur au trait gagne, un score négatif qu'il perd. Contre le solveur, vous pouvez aussi taper `s` : le solveur affiche alors cette même évaluation pour vos propres coups, puis vous choisissez.
+
+Par défaut, seul le coup choisi est résolu exactement. Le solveur résout d'abord une colonne centrale. Il teste ensuite chaque autre coup par une seule recherche à fenêtre nulle (« bat-il le meilleur score trouvé ? ») et ne le résout exactement que si c'est le cas. Un coup qui ne bat pas le meilleur score est affiché avec un majorant, par exemple `≤ -2`. C'est 1,5 à 10 fois plus rapide, et le coup joué est le même. Avec `--exact`, tous les scores sont exacts.
+
+Sans bibliothèque d'ouvertures (fichier absent, ou `--no-book`), les premiers coups peuvent prendre de quelques secondes à plusieurs minutes. Avec la bibliothèque, ils sont instantanés (voir plus bas).
+
+## Solveur en ligne de commande
+
+`build/release/c4solver` lit une position par ligne sur l'entrée standard. Une position est la suite des colonnes jouées, numérotées à partir de 1 (par exemple `4453`). Pour chaque position, il écrit :
+
+```text
+<position> <score> <noeuds_explores> <temps_en_microsecondes>
+```
+
+```bash
+build/release/c4solver < positions.txt              # séquentiel
+build/release/c4solver -j 8 < positions.txt         # 8 threads
+build/release/c4solver -w < positions.txt           # mode faible : victoire, nul ou défaite
+build/release/c4solver --no-book < positions.txt    # sans la bibliothèque d'ouvertures
+```
+
+Avec plusieurs threads, le résultat est identique à celui du solveur séquentiel. Les threads sont créés une seule fois, et ne sont réveillés que si une position demande plus d'un millier de nœuds. Les positions faciles ne coûtent donc pas plus cher qu'en séquentiel.
+
+## Bibliothèque d'ouvertures
+
+La bibliothèque contient le score exact de toutes les positions non terminales jusqu'à `D` pions. Une position et son symétrique n'y figurent qu'une fois. Elle est enregistrée dans `opening_book.bin`, un fichier ignoré par git.
+
+```bash
+make book                    # profondeur 7, autant de threads que de cœurs
+make book DEPTH=6 THREADS=8  # autre profondeur, 8 threads
+```
+
+**Utilisation.** Si `opening_book.bin` existe dans le dossier courant, `c4solver` et `connect4 --ai` le chargent au démarrage. Les positions qu'il contient obtiennent alors leur score sans recherche, que ce soit à la racine ou au milieu d'une recherche. `c4solver --no-book` l'ignore.
+
+**Profondeur.** Le temps de résolution chute nettement entre 6 et 7 pions : au-delà de 7 pions, une position se résout en environ 0,1 s. Avec `D = 7`, le premier coup que l'IA doit vraiment calculer ne prend donc qu'une fraction de seconde. La bibliothèque contient alors 38 203 positions et occupe 299 Ko. Chaque profondeur supplémentaire multiplie la taille par 3 environ, pour un gain à peine perceptible.
+
+**Génération**, en trois étapes :
+
+1. **Énumération** des positions de profondeur `D`, sans les positions déjà gagnées.
+2. **Résolution.** Chaque thread fait tourner un solveur séquentiel sur ses propres positions, et tous partagent **une seule table de transposition**. Avec des milliers de petites recherches, ce parallélisme est presque parfait. Le solveur parallèle, lui, partage chaque recherche entre les threads, ce qui fait perdre l'essentiel de leur temps. Sur 18 threads, la génération est environ 18 fois plus rapide. Deux détails complètent ce schéma :
+   - les positions sont traitées dans l'ordre d'un parcours en profondeur : des positions voisines sont résolues en même temps et partagent leurs sous-arbres dans la table ;
+   - la première sonde est centrée sur le score de la position précédente, souvent identique, ce qui réduit le nombre de sondes de 4 à 6 à seulement 2.
+3. **Déduction** des profondeurs inférieures par negamax, sans aucune recherche.
+
+Le fichier n'est écrit qu'une fois tout calculé (dans un `.tmp`, puis renommé). Une génération interrompue ne laisse donc pas de fichier incomplet, mais elle repart de zéro. Chaque position occupe 8 octets : la clé de 49 bits suivie du score sur 7 bits, dans un tableau trié lu par dichotomie.
+
+## Benchmark
+
+Le benchmark suit le [protocole de test de Pascal Pons](http://blog.gamesolver.org/solving-connect-four/02-test-protocol/). Chaque jeu de test contient 1 000 positions et leurs scores attendus.
+
+**Les jeux de test ne sont pas inclus dans le dépôt.** `make data` les télécharge dans `bench/data/`. On peut aussi les récupérer à la main depuis la [page du protocole de test](http://blog.gamesolver.org/solving-connect-four/02-test-protocol/), qui donne un lien vers chacun (par exemple `http://blog.gamesolver.org/data/Test_L3_R1`). Le lanceur compare le score calculé au score attendu : il doit être identique en mode fort, et seul son signe est vérifié en mode faible.
+
+**La bibliothèque d'ouvertures est ignorée par défaut** : les temps mesurent ainsi la recherche elle-même, et restent comparables d'une version à l'autre.
+
+```bash
+make data                                  # télécharge les six jeux de test dans bench/data/
+make bench                                 # lance tous les jeux de test
+make bench SET=Begin-Hard LIMIT=100        # 100 premières positions d'un seul jeu
+make bench THREADS=8                       # solveur multithread
+make bench WEAK=1                          # mode faible
+make bench USE_BOOK=1                      # avec la bibliothèque d'ouvertures
+make bench STEP=16 LABEL="commentaire"     # étape du tutoriel et commentaire libre, écrits dans le CSV
+make bench RESULTS=bench/autre.csv         # autre fichier récapitulatif
+make bench PERPOS=bench/par_position.csv   # enregistre aussi le résultat de chaque position
+```
+
+| `SET` | Fichier | Positions |
+|---|---|---|
+| `End-Easy` | `Test_L3_R1` | fin de partie |
+| `Middle-Easy` | `Test_L2_R1` | milieu de partie, fin proche |
+| `Middle-Medium` | `Test_L2_R2` | milieu de partie |
+| `Begin-Easy` | `Test_L1_R1` | début de partie, fin proche |
+| `Begin-Medium` | `Test_L1_R2` | début de partie |
+| `Begin-Hard` | `Test_L1_R3` | début de partie, fin lointaine |
+
+`LIMIT` s'applique à chaque jeu de test sélectionné. Le tableau affiché donne, pour chaque jeu :
+- le nombre de positions traitées ;
+- le nombre d'erreurs ;
+- le temps moyen par position ;
+- le nombre moyen de nœuds explorés ;
+- le débit, en milliers de nœuds par seconde.
+
+Le programme renvoie un code de sortie non nul si un score est faux ou si la sortie est incomplète.
+
+Chaque exécution ajoute une ligne par jeu de test dans `bench/results.csv`. Les champs sont séparés par `;`, ce qui permet d'ouvrir le fichier directement dans Excel ou LibreOffice. Le script peut aussi être lancé sans Make : `bench/bench.sh -h` liste ses options.
+
+## Structure du projet
+
+```text
+├── Makefile                 compilation, jeu, benchmark, bibliothèque d'ouvertures (make help)
+├── bench/
+│   ├── bench.sh             lance les jeux de test, vérifie les scores, écrit les CSV
+│   ├── plot_progress.py     trace le graphique d'évolution des performances (make plot)
+│   ├── progress.{fr,en}.svg graphique d'évolution des performances
+│   └── data/                jeux de test, non inclus (make data)
+├── include/                 un en-tête par module, documentant son interface
+└── src/
+    ├── game.c               position <-> clé ou suite de coups (les bitboards sont dans game.h)
+    ├── move_ordering.c      ordre des coups
+    ├── transposition_table.c
+    ├── solver.c             recherche alpha-bêta
+    ├── parallel_solver.c    solveur multithread
+    ├── opening_book.c       génération, sauvegarde et lecture de la bibliothèque d'ouvertures
+    ├── ai_player.c          choix du coup de l'IA
+    ├── user_interface.c     affichage du plateau et saisie des coups
+    ├── main_play.c          programme connect4 (jeu)
+    └── main_solver.c        programme c4solver (protocole du benchmark)
+```
 
 ## Feuille de route
 
@@ -33,135 +183,42 @@ Le solveur explore récursivement les coups légaux. Negamax change de point de 
 15. ~~Optimisations bas niveau~~
 16. ~~N'explorer que la moitié des coups quand la position est symétrique~~
 17. ~~Ordre des coups selon la parité des menaces~~ (abandonné car sans gain)
-18. Bibliothèque d'ouvertures
+18. ~~Bibliothèque d'ouvertures~~
 
-## Structure du projet
+## Évolution des performances
 
-```text
-connect4/
-├── Makefile               (règles de compilation et cibles de benchmark)
-├── bench/
-│   ├── bench.sh           (exécute les jeux de test, vérifie les scores, affiche les statistiques de performance et peut produire des fichiers CSV)
-│   └── data/              (jeux de test, téléchargés avec `make data`)
-├── include/
-│   ├── ai_player.h
-│   ├── game.h
-│   ├── move_ordering.h
-│   ├── parallel_solver.h
-│   ├── solver.h
-│   └── user_interface.h
-└── src/
-    ├── ai_player.c        (adversaire informatique basé sur le solveur)
-    ├── game.c             (représentation par bitboards, coups légaux, mise à jour des positions et détection des victoires)
-    ├── main_play.c
-    ├── main_solver.c      (interface en ligne de commande suivant le protocole du benchmark)
-    ├── move_ordering.c
-    ├── parallel_solver.c  (solveur multithread)
-    ├── solver.c
-    └── user_interface.c   (affichage du plateau dans le terminal et partie à deux joueurs)
-```
+![Temps moyen de résolution d'une position à chaque étape, pour chaque jeu de test](bench/progress.fr.svg)
 
-## Compilation et exécution
+Chaque point est le temps moyen par position de la dernière mesure complète d'une étape, en mode fort, tel qu'enregistré dans `bench/results.csv`. Un jeu de test n'apparaît qu'à partir de l'étape où il devenait possible de le résoudre en un temps raisonnable. Sur Middle-Easy, le temps par position est passé de 1,2 s avec l'alpha-bêta seul à environ 0,1 ms, soit un gain d'environ 10 000.
 
-Le projet utilise GCC et Make.
+À lire avec trois précautions :
 
-```bash
-make            # compile le jeu et le solveur en mode Release optimisé
-make solver     # compile uniquement le solveur
-make run        # compile et lance une partie à deux joueurs
-make run-ai     # compile et lance une partie contre le solveur
-make debug      # compile les deux programmes avec -O0 et les sanitizers address/undefined
-make clean      # supprime le dossier build/
-```
+- les numéros sont ceux des étapes enregistrées dans le CSV, qui ne suivent pas exactement la feuille de route ;
+- Begin-Hard n'a été mesuré que sur ses 100 premières positions ;
+- le CSV n'enregistre pas le nombre de threads. Le bond des étapes 10 à 12 sur les jeux faciles vient probablement de mesures multithreads, où démarrer les threads coûte plus cher que de résoudre la position.
 
-L'exécutable du solveur est `build/release/c4solver`.
+Le graphique se régénère avec `make plot` après de nouvelles mesures.
 
-## Multithreading
+<details>
+<summary>Valeurs du graphique (temps moyen par position)</summary>
 
-Le solveur peut utiliser plusieurs threads (ABDADA avec « Young Brothers Wait » sur une table de transposition partagée sans verrou ; voir [parallel_solver.h](include/parallel_solver.h)). Le résultat est identique à celui du solveur séquentiel. Les threads sont créés une seule fois et ne sont réveillés que si une position demande plus d'un millier de nœuds : les positions faciles ne coûtent donc pas plus cher qu'avec le solveur séquentiel.
+| Étape | End-Easy | Middle-Easy | Middle-Medium | Begin-Easy | Begin-Medium | Begin-Hard |
+|---|---:|---:|---:|---:|---:|---:|
+| 1. Negamax + bitboards | 248 µs | – | – | – | – | – |
+| 2. Alpha-bêta | 18,7 µs | 1,2 s | – | – | – | – |
+| 3. Ordre des coups | 11,7 µs | 65,2 ms | 1,14 s | – | – | – |
+| 4. Table de transposition | 26,3 µs | 6,02 ms | 63,2 ms | – | – | – |
+| 5. Fenêtre nulle | 24,7 µs | 575 µs | 56,4 ms | 13,5 ms | – | – |
+| 6. Coups perdants évités | 20,6 µs | 363 µs | 35,2 ms | 4,67 ms | – | – |
+| 7. Meilleur ordre des coups | 20,5 µs | 94,9 µs | 3,7 ms | 326 µs | 92,7 ms | – |
+| 8. Tables améliorées | 8,49 µs | 75,1 µs | 7,27 ms | 618 µs | 246 ms | – |
+| 9. Bornes inférieures | 9,64 µs | 74,3 µs | 6,58 ms | 642 µs | – | – |
+| 10. Multithreading | 326 µs | 341 µs | 2,48 ms | 474 µs | 76 ms | – |
+| 11. Positions miroirs | 393 µs | 531 µs | 3,54 ms | 649 µs | 94,1 ms | – |
+| 12. Young Brothers Wait | 74,7 µs | 270 µs | 2,42 ms | 555 µs | 40,9 ms | 2,6 s |
+| 13. Optimisations bas niveau | 7,01 µs | 56,1 µs | 1,15 ms | 154 µs | 26,1 ms | 1,33 s |
+| 14. Moitié des coups si symétrie | 12 µs | 102 µs | 1,89 ms | 309 µs | 32,1 ms | 1,29 s |
+| 15. Parité des menaces | 12,5 µs | 98,4 µs | 2,03 ms | 322 µs | 32,5 ms | – |
+| 16. Coupures ETC | 12,8 µs | 106 µs | 2,03 ms | 376 µs | 34,9 ms | 1,1 s |
 
-```bash
-build/release/c4solver < positions.txt          # séquentiel (par défaut)
-build/release/c4solver -j 8 < positions.txt     # 8 threads
-build/release/c4solver -w -j 8 < positions.txt  # mode weak, 8 threads
-make bench SET=Begin-Medium LIMIT=20 THREADS=8  # benchmark avec 8 threads
-```
-
-## Jouer contre le solveur
-
-```bash
-make run-ai                         # vous êtes JAUNE et jouez en premier
-make run-ai ARGS="--second"         # le solveur joue en premier, vous êtes ROUGE
-make run-ai ARGS="-j 8"             # le solveur utilise 8 threads
-make run-ai ARGS="--exact"          # affiche le score exact de chaque coup (plus lent)
-make run                            # deux joueurs humains
-```
-
-Entrez un numéro de colonne (`0`-`6`) à votre tour. Après chaque coup, le solveur affiche son évaluation de chaque colonne (positif = le joueur au trait gagne, négatif = il perd). Contre le solveur, vous pouvez aussi taper `s` au lieu d'une colonne : le solveur affiche alors la même évaluation pour vos propres coups, puis vous choisissez votre coup. Le solveur utilise toujours le mode fort : il joue donc parfaitement, mais les premiers coups d'une partie peuvent prendre plusieurs minutes à résoudre (beaucoup moins avec `-j 8`) ; les suivants sont rapides.
-
-Pour gagner du temps, seul le coup choisi est résolu exactement. Le solveur résout d'abord une colonne centrale, puis teste chaque autre coup par une seule recherche à fenêtre nulle (« bat-il le meilleur score trouvé ? ») et ne le résout exactement que si c'est le cas. Un coup qui ne bat pas le meilleur score est affiché avec un majorant, par exemple `≤ -2`. C'est 1,5 à 10 fois plus rapide que de résoudre tous les coups, et le coup choisi est le même. Avec `--exact`, tous les scores sont exacts.
-
-## Benchmark
-
-Le benchmark suit le protocole de test de Pascal Pons. Chaque fichier contient des positions sous forme de séquences de colonnes jouées (`1` = colonne la plus à gauche, par exemple `4453`), ainsi que leurs scores attendus. Le solveur lit une position par ligne sur l'entrée standard et écrit :
-
-```text
-<position> <score> <noeuds_explores> <temps_en_microsecondes>
-```
-
-Le lanceur compare le score calculé au score attendu. En mode strong, le score doit correspondre exactement ; en mode weak, seul son signe (victoire, nul ou défaite) est vérifié.
-
-### Cibles Make
-
-```bash
-make data                                      # télécharge les six jeux de test dans bench/data/
-make bench                                     # lance tous les jeux de test disponibles
-make bench LIMIT=100                           # ne teste que les 100 premières positions de chaque jeu
-make bench SET=End-Easy LIMIT=100              # teste 100 positions d'un seul jeu
-make bench SET=Begin-Hard                      # teste tout le jeu Begin-Hard
-make bench WEAK=1                              # vérifie seulement victoire/nul/défaite (passe -w au solveur)
-make bench THREADS=8                           # lance le solveur avec 8 threads
-make bench STEP=2 LABEL="alpha-beta"           # enregistre l'étape du tutoriel et un commentaire libre
-make bench RESULTS=bench/alpha-beta.csv        # choisit le fichier CSV récapitulatif
-make bench PERPOS=bench/per_position.csv       # enregistre aussi le résultat de chaque position
-```
-
-`SET` accepte les alias suivants (ou les noms de fichiers de test correspondants) :
-
-| Alias | Fichier de test |
-|---|---|
-| `End-Easy` | `Test_L3_R1` |
-| `Middle-Easy` | `Test_L2_R1` |
-| `Middle-Medium` | `Test_L2_R2` |
-| `Begin-Easy` | `Test_L1_R1` |
-| `Begin-Medium` | `Test_L1_R2` |
-| `Begin-Hard` | `Test_L1_R3` |
-
-`LIMIT` s'applique à chaque jeu de test sélectionné, et non au nombre total de positions. Sans `SET`, les six jeux de test sont exécutés. Les données de test peuvent être téléchargées à nouveau avec `make data`.
-
-### Comprendre les résultats
-
-Le tableau récapitulatif affiche, pour chaque jeu de test :
-
-- **Done :** nombre de positions traitées / nombre total de positions attendues.
-- **Errors :** nombre de scores incorrects (ou de lignes de sortie qui ne correspondent pas aux positions attendues).
-- **Mean time :** temps moyen de résolution par position.
-- **Mean nb pos :** nombre moyen de nœuds de recherche explorés par position.
-- **K pos/s :** débit de recherche en milliers de nœuds par seconde (malgré le nom abrégé de la colonne, il s'agit bien d'un débit de nœuds).
-
-Un benchmark réussi traite toutes les positions sélectionnées et affiche zéro erreur. Le programme renvoie un code de sortie non nul si un score est incorrect, si la sortie est incomplète ou si des lignes supplémentaires sont produites.
-
-Le fichier récapitulatif par défaut est `bench/results.csv`. Chaque exécution ajoute une ligne par jeu de test ; les champs sont séparés par `;`, ce qui permet d'ouvrir le fichier dans Excel ou LibreOffice. `PERPOS` produit un fichier séparé contenant une ligne par position, avec les scores attendu et calculé, le nombre de nœuds et le temps de résolution.
-
-### Lancer directement le script de benchmark
-
-Il est également possible de se passer de Make et d'appeler directement le script :
-
-```bash
-bench/bench.sh -h
-bench/bench.sh -n 100 End-Easy
-bench/bench.sh -w -n 100 Begin-Hard
-bench/bench.sh -s build/release/c4solver -o bench/results.csv -e 2 -l "alpha-beta"
-```
-
-Options utiles : `-n` limite le nombre de positions par jeu de test, `-t` fixe une limite de temps en secondes par jeu de test, `-w` active le mode weak, `-o` choisit le fichier CSV récapitulatif, `-p` enregistre les résultats position par position, `-e` indique l'étape du tutoriel et `-l` ajoute un commentaire libre.
+</details>

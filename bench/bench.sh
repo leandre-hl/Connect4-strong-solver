@@ -23,6 +23,8 @@
 #   -l TEXT     free comment, written in the CSV
 #   -p FILE     write one line per position to this CSV file (overwritten)
 #   -j N        run the solver with N threads (default: 1, sequential)
+#   -b          let the solver use its opening book (default: --no-book, so that the
+#               timings measure the search itself)
 #   -h          this help
 #
 # SET is Test_L3_R1, L3_R1 or End-Easy (same for the five others); default: all.
@@ -40,6 +42,7 @@ LIMIT=0
 TIME_LIMIT=0
 WEAK=0
 THREADS=1
+USE_BOOK=0
 OUT_CSV=
 PP_CSV=
 STEP=
@@ -141,6 +144,7 @@ run_set() {
     local cmd=("$SOLVER")
     (( WEAK )) && cmd+=(-w)
     (( THREADS > 1 )) && cmd+=(-j "$THREADS")
+    (( USE_BOOK )) || cmd+=(--no-book)
     (( TIME_LIMIT > 0 )) && cmd=(timeout "$TIME_LIMIT" "${cmd[@]}")
 
     "${cmd[@]}" < "$TMP/$set.in" > "$out" 2> "$err"
@@ -155,7 +159,7 @@ main() {
     if [[ ${1:-} == download ]]; then download; exit 0; fi
 
     local opt
-    while getopts "s:d:n:t:wj:o:e:l:p:h" opt; do
+    while getopts "s:d:n:t:wj:bo:e:l:p:h" opt; do
         case $opt in
             s) SOLVER=$OPTARG ;;
             d) DATA_DIR=$OPTARG ;;
@@ -163,6 +167,7 @@ main() {
             t) TIME_LIMIT=$OPTARG ;;
             w) WEAK=1 ;;
             j) THREADS=$OPTARG ;;
+            b) USE_BOOK=1 ;;
             o) OUT_CSV=$OPTARG ;;
             e) STEP=$OPTARG ;;
             l) LABEL=$OPTARG ;;

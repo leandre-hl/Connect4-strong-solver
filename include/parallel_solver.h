@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 #include "game.h"
+#include "opening_book.h"
 
 /*
  * Multithreaded solver.
@@ -39,11 +40,15 @@ typedef struct parallel_solver parallel_solver;
 parallel_solver* parallel_solver_new(int nb_threads);
 void parallel_solver_free(parallel_solver* ps);
 
+/* Gives every thread the opening book (NULL: none). The book is not owned: it must outlive the
+   solver. Call it between two searches. */
+void parallel_solver_set_book(parallel_solver* ps, const opening_book* book);
+
 /* Same contract as solver_solve(); *g is left unchanged. Not reentrant: one call at a time. */
 int parallel_solver_solve(parallel_solver* ps, game* g, bool weak);
 
 /* Same contract as solver_probe(): one null-window search, shared by all the threads. */
-int parallel_solver_probe(parallel_solver* ps, game* g, int t);
+int parallel_solver_probe(parallel_solver* ps, game* g, int t, bool weak);
 
 /* Total number of nodes explored by all the threads during the last call to parallel_solver_solve(). */
 unsigned long long parallel_solver_node_count(const parallel_solver* ps);

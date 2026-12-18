@@ -1,11 +1,10 @@
-#include "transpositon_tables.h"
+#include "transposition_table.h"
 
 #include <stdlib.h>
 #include <string.h>
-#include <stdbool.h>
 
+/* Build with -DTT_STATS to print how the table was used when it is destroyed. */
 #ifdef TT_STATS
-/* Build with -DTT_STATS to print the use of the table on stderr when it is destroyed */
 #include <stdio.h>
 static _Atomic unsigned long long st_get, st_hit, st_miss_empty, st_miss_other, st_put, st_put_evict;
 #define STAT(x) atomic_fetch_add_explicit(&(x), 1, memory_order_relaxed)
@@ -13,19 +12,17 @@ static _Atomic unsigned long long st_get, st_hit, st_miss_empty, st_miss_other, 
 #define STAT(x) ((void)0)
 #endif
 
-/*
- * A bound and its type share 7 bits (0 means empty):
- *   upper bound: score + LIMIT + 1               -> [1, 2*LIMIT+1]
- *   lower bound: score + LIMIT + 1 + (2*LIMIT+1) -> [2*LIMIT+2, 4*LIMIT+2]
- */
+/* A bound and its type share the 7 low bits, 0 meaning an empty entry:
+     upper bound: score + LIMIT + 1                 -> [1, UPPER_RANGE]
+     lower bound: score + LIMIT + 1 + UPPER_RANGE   -> [UPPER_RANGE + 1, 2 * UPPER_RANGE] */
 #define UPPER_RANGE (2 * TT_SCORE_LIMIT + 1)
-_Static_assert(2 * UPPER_RANGE <= 127, "encoded bound must fit in 7 bits");
+_Static_assert(2 * UPPER_RANGE <= 127, "an encoded bound must fit in 7 bits");
 
 #define VALUE_BITS 7
 #define COST_SHIFT 7
 #define GEN_SHIFT 12
 #define KEY_SHIFT 15
-_Static_assert(KEY_SHIFT + TT_KEY_BITS <= 64, "entry layout overflows 64 bits");
+_Static_assert(KEY_SHIFT + TT_KEY_BITS <= 64, "an entry must fit in 64 bits");
 
 #define NB_ENTRIES ((size_t)TT_NB_BUCKETS * 2)
 #define ENTRY_KEY(e)   ((e) >> KEY_SHIFT)
@@ -33,10 +30,13 @@ _Static_assert(KEY_SHIFT + TT_KEY_BITS <= 64, "entry layout overflows 64 bits");
 #define ENTRY_GEN(e)   ((unsigned)(((e) >> GEN_SHIFT) & 7))
 #define ENTRY_VALUE(e) ((int)((e) & ((1u << VALUE_BITS) - 1)))
 
+static inline _Atomic uint64_t* bucket_of(const transposition_table* table, uint64_t key) {
+    return &table->entries[2 * (key % TT_NB_BUCKETS)];
+}
+
 int transposition_table_init(transposition_table* table) {
-    /* 64-byte aligned: a bucket (16 bytes) never straddles two cache lines */
-    size_t bytes = NB_ENTRIES * sizeof(*table->entries);
-    bytes = (bytes + 63) / 64 * 64;
+    /* Aligned on 64 bytes, so that a bucket (16 bytes) never straddles two cache lines */
+    size_t bytes = (NB_ENTRIES * sizeof(*table->entries) + 63) / 64 * 64;
     table->entries = aligned_alloc(64, bytes);
     if (table->entries == NULL) return 1;
 
@@ -66,8 +66,8 @@ void transposition_table_new_search(transposition_table* table) {
     atomic_fetch_add_explicit(&table->generation, 1, memory_order_relaxed);
 }
 
-void transposition_table_put(transposition_table* table, uint64_t key, int8_t value, bool is_lower_bound, int cost) {
-    _Atomic uint64_t* bucket = &table->entries[2 * (key % TT_NB_BUCKETS)];
+void transposition_table_put(transposition_table* table, uint64_t key, int value, bool is_lower_bound, int cost) {
+    _Atomic uint64_t* bucket = bucket_of(table, key);
     unsigned gen = atomic_load_explicit(&table->generation, memory_order_relaxed) & 7;
     if (cost > TT_MAX_COST) cost = TT_MAX_COST;
 
@@ -78,47 +78,46 @@ void transposition_table_put(transposition_table* table, uint64_t key, int8_t va
     STAT(st_put);
 #ifdef TT_STATS
     uint64_t e1 = atomic_load_explicit(&bucket[1], memory_order_relaxed);
+    #define COUNT_EVICTION() do { if (e1 != 0 && ENTRY_KEY(e1) != key) STAT(st_put_evict); } while (0)
+#else
+    #define COUNT_EVICTION() ((void)0)
 #endif
 
     /* The first entry is replaced if it is empty, the same position, from an older search, or not
        more expensive than the new one. Its previous content (another position) then moves to the
        second entry, evicting what was there. */
-    bool same0 = ENTRY_KEY(e0) == key && e0 != 0;
-    if (e0 == 0 || same0 || ENTRY_GEN(e0) != gen || ENTRY_COST(e0) <= cost) {
+    bool same_key = e0 != 0 && ENTRY_KEY(e0) == key;
+    if (e0 == 0 || same_key || ENTRY_GEN(e0) != gen || ENTRY_COST(e0) <= cost) {
         atomic_store_explicit(&bucket[0], entry, memory_order_relaxed);
-        if (e0 != 0 && !same0) {
-#ifdef TT_STATS
-            if (e1 != 0 && ENTRY_KEY(e1) != key) STAT(st_put_evict);
-#endif
+        if (e0 != 0 && !same_key) {
+            COUNT_EVICTION();
             atomic_store_explicit(&bucket[1], e0, memory_order_relaxed);
         }
         return;
     }
 
     /* Otherwise the second entry always takes the new position */
-#ifdef TT_STATS
-    if (e1 != 0 && ENTRY_KEY(e1) != key) STAT(st_put_evict);
-#endif
+    COUNT_EVICTION();
     atomic_store_explicit(&bucket[1], entry, memory_order_relaxed);
+    #undef COUNT_EVICTION
 }
 
-int8_t transposition_table_get(const transposition_table* table, uint64_t key, bool* is_lower_bound) {
-    _Atomic uint64_t* bucket = &table->entries[2 * (key % TT_NB_BUCKETS)];
+int transposition_table_get(const transposition_table* table, uint64_t key, bool* is_lower_bound) {
+    _Atomic uint64_t* bucket = bucket_of(table, key);
     STAT(st_get);
 
     for (int i = 0; i < 2; i++) {
         uint64_t entry = atomic_load_explicit(&bucket[i], memory_order_relaxed);
         int packed = ENTRY_VALUE(entry);
-
         if (packed != 0 && ENTRY_KEY(entry) == key) {
             STAT(st_hit);
             *is_lower_bound = packed > UPPER_RANGE;
-            return (int8_t)(packed - TT_SCORE_LIMIT - 1 - (*is_lower_bound ? UPPER_RANGE : 0));
+            return packed - TT_SCORE_LIMIT - 1 - (*is_lower_bound ? UPPER_RANGE : 0);
         }
     }
 #ifdef TT_STATS
-    if (atomic_load_explicit(&bucket[0], memory_order_relaxed) == 0) STAT(st_miss_empty); else STAT(st_miss_other);
+    if (atomic_load_explicit(&bucket[0], memory_order_relaxed) == 0) STAT(st_miss_empty);
+    else STAT(st_miss_other);
 #endif
-
     return TT_MISSING;
 }

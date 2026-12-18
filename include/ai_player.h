@@ -5,27 +5,37 @@
 
 #include "game.h"
 
-/* Computer opponent built on the solver (sequential, or multithreaded if nb_threads > 1). */
+/* Computer opponent built on the solver. It plays the best score, ties broken in favour of the
+   central columns. */
 typedef struct ai_player ai_player;
 
-ai_player* ai_player_new(int nb_threads);
+typedef struct {
+    int nb_threads;   /* 1: sequential solver, more: parallel solver */
+    bool use_book;    /* load the opening book OPENING_BOOK_DEFAULT_PATH if it exists */
+    bool weak;        /* weak solver: scores are only -1 (loss), 0 (draw) or +1 (win). Much
+                         faster, but the AI no longer tells a quick win from a slow one, nor
+                         plays the longest resistance when it loses */
+} ai_config;
+
+/* Returns NULL on allocation failure. */
+ai_player* ai_player_new(const ai_config* config);
 void ai_player_free(ai_player* ai);
 
+/* Depth of the opening book in use, or -1 if there is none. */
+int ai_player_book_depth(const ai_player* ai);
+
+#define AI_INVALID_MOVE (-1000)   /* score of a full column */
+
 /*
- * Picks the best move for the player to move in g (not a final position; *g is unchanged).
- * Always uses the strong solver. Scores are from the point of view of the player to move (same
- * scale as solver_solve()); scores[col] is AI_INVALID_MOVE if the column is full.
+ * Returns the best move in g (not a final position, left unchanged), and the score of every move
+ * in scores[] (point of view of the player to move, see solver.h; -1, 0 or +1 in weak mode).
  *
  * all_exact == false (fast): only the best move is solved exactly. The first candidate (central
- * columns first) is solved; every other move is only tested with one null-window search "does it
- * beat the best score so far ?", and solved exactly only if it does. For a move that does not
- * beat it, scores[col] is an UPPER BOUND (the true score is <= scores[col]) and exact[col] is false.
- * all_exact == true: every move is solved exactly (slower), and exact[] is all true.
- *
- * Either way the chosen move is the same: the best score, ties broken in favour of the central
- * columns. Warning: the first moves of a game can take minutes to solve.
+ * columns first) is solved; every other move is only tested by one null-window search "does it
+ * beat the best score so far ?", and solved exactly only if it does. A move that does not beat it
+ * gets an UPPER BOUND in scores[col], and exact[col] == false. This is 1.5 to 10 times faster.
+ * all_exact == true: every move is solved exactly.
  */
-#define AI_INVALID_MOVE (-1000)
-int ai_best_move(ai_player* ai, game* g, bool all_exact, int scores[NCOLS], bool exact[NCOLS]);
+int ai_best_move(ai_player* ai, const game* g, bool all_exact, int scores[NCOLS], bool exact[NCOLS]);
 
 #endif

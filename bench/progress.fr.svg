@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" role="img" aria-labelledby="title desc" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title id="title">Temps moyen de résolution d'une position, étape par étape</title>
+<desc id="desc">Mode fort, échelle logarithmique. Un jeu de test n'apparaît qu'à partir de l'étape où il devient faisable.</desc>
+<style>
+    .bg { fill: #ffffff; }
+    .title { fill: #191919; font-size: 19px; font-weight: 600; }
+    .text2 { fill: #666666; font-size: 13px; }
+    .tick { fill: #666666; font-size: 12px; }
+    .legend { fill: #191919; font-size: 13px; }
+    .grid { stroke: #e6e6e6; stroke-width: 1; }
+    .axis { stroke: #b3b3b3; stroke-width: 1; }
+    .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .ring { stroke: #ffffff; stroke-width: 2; }
+    .s0 { stroke: #257de0; } .m0 { fill: #257de0; }
+    .s1 { stroke: #f47230; } .m1 { fill: #f47230; }
+    .s2 { stroke: #00b894; } .m2 { fill: #00b894; }
+    .s3 { stroke: #f2a600; } .m3 { fill: #f2a600; }
+    .s4 { stroke: #ee7fac; } .m4 { fill: #ee7fac; }
+    .s5 { stroke: #008a17; } .m5 { fill: #008a17; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #191919; }
+      .title, .legend { fill: #efefef; }
+      .text2, .tick { fill: #9c9c9c; }
+      .grid { stroke: #2e2e2e; }
+      .axis { stroke: #555555; }
+      .ring { stroke: #191919; }
+      .s0 { stroke: #338ced; } .m0 { fill: #338ced; }
+      .s1 { stroke: #e76624; } .m1 { fill: #e76624; }
+      .s2 { stroke: #00a888; } .m2 { fill: #00a888; }
+      .s3 { stroke: #d28e05; } .m3 { fill: #d28e05; }
+      .s4 { stroke: #e24d8b; } .m4 { fill: #e24d8b; }
+      .s5 { stroke: #0aac23; } .m5 { fill: #0aac23; }
+    }
+  </style>
+<rect class="bg" width="960" height="600" rx="8"/>
+<text class="title" x="24" y="34">Temps moyen de résolution d'une position, étape par étape</text>
+<text class="text2" x="24" y="56">Mode fort, échelle logarithmique. Un jeu de test n'apparaît qu'à partir de l'étape où il devient faisable.</text>
+<line class="line s0" x1="24" y1="88" x2="46" y2="88"/>
+<circle class="m0 ring" cx="35.0" cy="88.0" r="4.5"/>
+<text class="legend" x="54" y="92.5">End-Easy</text>
+<line class="line s1" x1="145.6" y1="88" x2="167.6" y2="88"/>
+<rect class="m1 ring" x="152.1" y="83.5" width="9.0" height="9.0" rx="1"/>
+<text class="legend" x="175.6" y="92.5">Middle-Easy</text>
+<line class="line s2" x1="291.79999999999995" y1="88" x2="313.79999999999995" y2="88"/>
+<polygon class="m2 ring" points="302.8,82.2 308.6,88.0 302.8,93.8 296.9,88.0"/>
+<text class="legend" x="321.79999999999995" y="92.5">Middle-Medium</text>
+<line class="line s3" x1="454.4" y1="88" x2="476.4" y2="88"/>
+<polygon class="m3 ring" points="465.4,82.2 470.8,92.5 460.0,92.5"/>
+<text class="legend" x="484.4" y="92.5">Begin-Easy</text>
+<line class="line s4" x1="592.4" y1="88" x2="614.4" y2="88"/>
+<polygon class="m4 ring" points="603.4,93.8 608.8,83.5 598.0,83.5"/>
+<text class="legend" x="622.4" y="92.5">Begin-Medium</text>
+<line class="line s5" x1="746.8" y1="88" x2="768.8" y2="88"/>
+<polygon class="m5 ring" points="763.0,88.0 760.4,92.5 755.2,92.5 752.6,88.0 755.2,83.5 760.4,83.5"/>
+<text class="legend" x="776.8" y="92.5">Begin-Hard</text>
+<line class="grid" x1="86" y1="432.0" x2="932" y2="432.0"/>
+<text class="tick" x="76" y="436.0" text-anchor="end">1 µs</text>
+<line class="grid" x1="86" y1="388.6" x2="932" y2="388.6"/>
+<text class="tick" x="76" y="392.6" text-anchor="end">10 µs</text>
+<line class="grid" x1="86" y1="345.1" x2="932" y2="345.1"/>
+<text class="tick" x="76" y="349.1" text-anchor="end">100 µs</text>
+<line class="grid" x1="86" y1="301.7" x2="932" y2="301.7"/>
+<text class="tick" x="76" y="305.7" text-anchor="end">1 ms</text>
+<line class="grid" x1="86" y1="258.3" x2="932" y2="258.3"/>
+<text class="tick" x="76" y="262.3" text-anchor="end">10 ms</text>
+<line class="grid" x1="86" y1="214.9" x2="932" y2="214.9"/>
+<text class="tick" x="76" y="218.9" text-anchor="end">100 ms</text>
+<line class="grid" x1="86" y1="171.4" x2="932" y2="171.4"/>
+<text class="tick" x="76" y="175.4" text-anchor="end">1 s</text>
+<line class="grid" x1="86" y1="128.0" x2="932" y2="128.0"/>
+<text class="tick" x="76" y="132.0" text-anchor="end">10 s</text>
+<text class="text2" transform="translate(18 280.0) rotate(-90)" text-anchor="middle">Temps par position</text>
+<line class="axis" x1="86" y1="432" x2="932" y2="432"/>
+<line class="axis" x1="142.0" y1="432" x2="142.0" y2="437"/>
+<text class="tick" transform="translate(146.0 448) rotate(-38)" text-anchor="end">1. Negamax + bitboards</text>
+<line class="axis" x1="193.5" y1="432" x2="193.5" y2="437"/>
+<text class="tick" transform="translate(197.5 448) rotate(-38)" text-anchor="end">2. Alpha-bêta</text>
+<line class="axis" x1="244.9" y1="432" x2="244.9" y2="437"/>
+<text class="tick" transform="translate(248.9 448) rotate(-38)" text-anchor="end">3. Ordre des coups</text>
+<line class="axis" x1="296.4" y1="432" x2="296.4" y2="437"/>
+<text class="tick" transform="translate(300.4 448) rotate(-38)" text-anchor="end">4. Table de transposition</text>
+<line class="axis" x1="347.9" y1="432" x2="347.9" y2="437"/>
+<text class="tick" transform="translate(351.9 448) rotate(-38)" text-anchor="end">5. Fenêtre nulle</text>
+<line class="axis" x1="399.3" y1="432" x2="399.3" y2="437"/>
+<text class="tick" transform="translate(403.3 448) rotate(-38)" text-anchor="end">6. Coups perdants évités</text>
+<line class="axis" x1="450.8" y1="432" x2="450.8" y2="437"/>
+<text class="tick" transform="translate(454.8 448) rotate(-38)" text-anchor="end">7. Meilleur ordre des coups</text>
+<line class="axis" x1="502.3" y1="432" x2="502.3" y2="437"/>
+<text class="tick" transform="translate(506.3 448) rotate(-38)" text-anchor="end">8. Tables améliorées</text>
+<line class="axis" x1="553.7" y1="432" x2="553.7" y2="437"/>
+<text class="tick" transform="translate(557.7 448) rotate(-38)" text-anchor="end">9. Bornes inférieures</text>
+<line class="axis" x1="605.2" y1="432" x2="605.2" y2="437"/>
+<text class="tick" transform="translate(609.2 448) rotate(-38)" text-anchor="end">10. Multithreading</text>
+<line class="axis" x1="656.7" y1="432" x2="656.7" y2="437"/>
+<text class="tick" transform="translate(660.7 448) rotate(-38)" text-anchor="end">11. Positions miroirs</text>
+<line class="axis" x1="708.1" y1="432" x2="708.1" y2="437"/>
+<text class="tick" transform="translate(712.1 448) rotate(-38)" text-anchor="end">12. Young Brothers Wait</text>
+<line class="axis" x1="759.6" y1="432" x2="759.6" y2="437"/>
+<text class="tick" transform="translate(763.6 448) rotate(-38)" text-anchor="end">13. Optimisations bas niveau</text>
+<line class="axis" x1="811.1" y1="432" x2="811.1" y2="437"/>
+<text class="tick" transform="translate(815.1 448) rotate(-38)" text-anchor="end">14. Moitié des coups si symétrie</text>
+<line class="axis" x1="862.5" y1="432" x2="862.5" y2="437"/>
+<text class="tick" transform="translate(866.5 448) rotate(-38)" text-anchor="end">15. Parité des menaces</text>
+<line class="axis" x1="914.0" y1="432" x2="914.0" y2="437"/>
+<text class="tick" transform="translate(918.0 448) rotate(-38)" text-anchor="end">16. Coupures ETC</text>
+<polyline class="line s0" points="142.0,328.0 193.5,376.8 244.9,385.7 296.4,370.3 347.9,371.5 399.3,375.0 450.8,375.0 502.3,391.6 553.7,389.3 605.2,322.8 656.7,319.3 708.1,350.6 759.6,395.3 811.1,385.1 862.5,384.4 914.0,384.0"/>
+<polyline class="line s1" points="193.5,167.9 244.9,222.9 296.4,267.9 347.9,312.2 399.3,320.8 450.8,346.1 502.3,350.6 553.7,350.8 605.2,322.0 656.7,313.6 708.1,326.4 759.6,356.0 811.1,344.8 862.5,345.4 914.0,344.1"/>
+<polyline class="line s2" points="244.9,169.0 296.4,223.5 347.9,225.7 399.3,234.5 450.8,277.0 502.3,264.3 553.7,266.2 605.2,284.6 656.7,277.9 708.1,285.1 759.6,299.1 811.1,289.7 862.5,288.3 914.0,288.4"/>
+<polyline class="line s3" points="347.9,252.6 399.3,272.6 450.8,322.8 502.3,310.8 553.7,310.1 605.2,315.8 656.7,309.9 708.1,312.8 759.6,337.0 811.1,323.9 862.5,323.1 914.0,320.1"/>
+<polyline class="line s4" points="450.8,216.3 502.3,197.9"/>
+<polyline class="line s4" points="605.2,220.0 656.7,216.0 708.1,231.7 759.6,240.2 811.1,236.3 862.5,236.1 914.0,234.7"/>
+<polyline class="line s5" points="708.1,153.4 759.6,166.0 811.1,166.6"/>
+<circle class="m0 ring" cx="142.0" cy="328.0" r="4.5"/>
+<circle class="m0 ring" cx="193.5" cy="376.8" r="4.5"/>
+<circle class="m0 ring" cx="244.9" cy="385.7" r="4.5"/>
+<circle class="m0 ring" cx="296.4" cy="370.3" r="4.5"/>
+<circle class="m0 ring" cx="347.9" cy="371.5" r="4.5"/>
+<circle class="m0 ring" cx="399.3" cy="375.0" r="4.5"/>
+<circle class="m0 ring" cx="450.8" cy="375.0" r="4.5"/>
+<circle class="m0 ring" cx="502.3" cy="391.6" r="4.5"/>
+<circle class="m0 ring" cx="553.7" cy="389.3" r="4.5"/>
+<circle class="m0 ring" cx="605.2" cy="322.8" r="4.5"/>
+<circle class="m0 ring" cx="656.7" cy="319.3" r="4.5"/>
+<circle class="m0 ring" cx="708.1" cy="350.6" r="4.5"/>
+<circle class="m0 ring" cx="759.6" cy="395.3" r="4.5"/>
+<circle class="m0 ring" cx="811.1" cy="385.1" r="4.5"/>
+<circle class="m0 ring" cx="862.5" cy="384.4" r="4.5"/>
+<circle class="m0 ring" cx="914.0" cy="384.0" r="4.5"/>
+<rect class="m1 ring" x="189.0" y="163.4" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="240.4" y="218.4" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="291.9" y="263.4" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="343.4" y="307.7" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="394.8" y="316.3" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="446.3" y="341.6" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="497.8" y="346.1" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="549.2" y="346.3" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="600.7" y="317.5" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="652.2" y="309.1" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="703.6" y="321.9" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="755.1" y="351.5" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="806.6" y="340.3" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="858.0" y="340.9" width="9.0" height="9.0" rx="1"/>
+<rect class="m1 ring" x="909.5" y="339.6" width="9.0" height="9.0" rx="1"/>
+<polygon class="m2 ring" points="244.9,163.1 250.8,169.0 244.9,174.8 239.1,169.0"/>
+<polygon class="m2 ring" points="296.4,217.6 302.2,223.5 296.4,229.3 290.5,223.5"/>
+<polygon class="m2 ring" points="347.9,219.8 353.7,225.7 347.9,231.5 342.0,225.7"/>
+<polygon class="m2 ring" points="399.3,228.7 405.2,234.5 399.3,240.4 393.5,234.5"/>
+<polygon class="m2 ring" points="450.8,271.2 456.7,277.0 450.8,282.9 444.9,277.0"/>
+<polygon class="m2 ring" points="502.3,258.4 508.1,264.3 502.3,270.1 496.4,264.3"/>
+<polygon class="m2 ring" points="553.7,260.3 559.6,266.2 553.7,272.0 547.9,266.2"/>
+<polygon class="m2 ring" points="605.2,278.7 611.1,284.6 605.2,290.4 599.4,284.6"/>
+<polygon class="m2 ring" points="656.7,272.0 662.5,277.9 656.7,283.7 650.8,277.9"/>
+<polygon class="m2 ring" points="708.1,279.2 714.0,285.1 708.1,290.9 702.3,285.1"/>
+<polygon class="m2 ring" points="759.6,293.3 765.5,299.1 759.6,305.0 753.8,299.1"/>
+<polygon class="m2 ring" points="811.1,283.9 816.9,289.7 811.1,295.6 805.2,289.7"/>
+<polygon class="m2 ring" points="862.5,282.5 868.4,288.3 862.5,294.2 856.7,288.3"/>
+<polygon class="m2 ring" points="914.0,282.6 919.9,288.4 914.0,294.3 908.1,288.4"/>
+<polygon class="m3 ring" points="347.9,246.7 353.3,257.1 342.5,257.1"/>
+<polygon class="m3 ring" points="399.3,266.8 404.7,277.1 393.9,277.1"/>
+<polygon class="m3 ring" points="450.8,317.0 456.2,327.3 445.4,327.3"/>
+<polygon class="m3 ring" points="502.3,305.0 507.7,315.3 496.9,315.3"/>
+<polygon class="m3 ring" points="553.7,304.2 559.1,314.6 548.3,314.6"/>
+<polygon class="m3 ring" points="605.2,309.9 610.6,320.3 599.8,320.3"/>
+<polygon class="m3 ring" points="656.7,304.0 662.1,314.4 651.3,314.4"/>
+<polygon class="m3 ring" points="708.1,307.0 713.5,317.3 702.7,317.3"/>
+<polygon class="m3 ring" points="759.6,331.1 765.0,341.5 754.2,341.5"/>
+<polygon class="m3 ring" points="811.1,318.0 816.5,328.4 805.7,328.4"/>
+<polygon class="m3 ring" points="862.5,317.3 867.9,327.6 857.1,327.6"/>
+<polygon class="m3 ring" points="914.0,314.3 919.4,324.6 908.6,324.6"/>
+<polygon class="m4 ring" points="450.8,222.1 456.2,211.8 445.4,211.8"/>
+<polygon class="m4 ring" points="502.3,203.8 507.7,193.4 496.9,193.4"/>
+<polygon class="m4 ring" points="605.2,225.9 610.6,215.5 599.8,215.5"/>
+<polygon class="m4 ring" points="656.7,221.9 662.1,211.5 651.3,211.5"/>
+<polygon class="m4 ring" points="708.1,237.6 713.5,227.2 702.7,227.2"/>
+<polygon class="m4 ring" points="759.6,246.1 765.0,235.7 754.2,235.7"/>
+<polygon class="m4 ring" points="811.1,242.1 816.5,231.8 805.7,231.8"/>
+<polygon class="m4 ring" points="862.5,241.9 867.9,231.6 857.1,231.6"/>
+<polygon class="m4 ring" points="914.0,240.5 919.4,230.2 908.6,230.2"/>
+<polygon class="m5 ring" points="713.3,153.4 710.7,157.9 705.5,157.9 703.0,153.4 705.5,148.9 710.7,148.9"/>
+<polygon class="m5 ring" points="764.8,166.0 762.2,170.5 757.0,170.5 754.4,166.0 757.0,161.5 762.2,161.5"/>
+<polygon class="m5 ring" points="816.2,166.6 813.7,171.1 808.5,171.1 805.9,166.6 808.5,162.1 813.7,162.1"/>
+<polygon class="m5 ring" points="919.2,169.6 916.6,174.1 911.4,174.1 908.8,169.6 911.4,165.2 916.6,165.2"/>
+<text class="text2" x="24" y="586">Source : bench/results.csv (dernière mesure complète de chaque étape)</text>
+</svg>

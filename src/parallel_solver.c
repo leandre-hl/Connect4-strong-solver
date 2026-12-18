@@ -1,18 +1,15 @@
 #include "parallel_solver.h"
 
-#include <pthread.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdlib.h>
 
 #include "solver.h"
 
-typedef struct parallel_solver parallel_solver;
-
 typedef struct {
     parallel_solver* owner;
-    int id;
-    solver* s;         /* private search state (boards, node counter), shared table */
-    game* g;           /* private copy of the root position (the search temporarily edits it) */
+    solver* s;         /* private search state (node counter, children), shared table */
+    game root;         /* private copy of the position to solve */
     pthread_t thread;
 } worker;
 
@@ -22,7 +19,7 @@ struct parallel_solver {
     transposition_table table;
     worker* workers;
 
-    /* Per-call state */
+    /* State of the current search */
     search_bounds bounds;
     pthread_mutex_t bounds_lock;   /* serializes the updates of the bounds (reads are lock-free) */
     bool weak;
@@ -41,61 +38,50 @@ struct parallel_solver {
    saves. Past it, the helpers join; the work already done is not lost, it is in the table. */
 #define SOLO_NODE_BUDGET 1000ULL
 
-/* Size of the busy[] table of ABDADA (a power of two). Only a few dozen positions are busy at
-   any time, so collisions are rare. */
+/* Size of the busy[] table of ABDADA (a power of two). Only a few dozen positions are busy at any
+   time, so collisions are rare. */
 #define BUSY_TABLE_SIZE ((size_t)1 << 20)
 
-/* busy[] is used in nodes with at most this number of stones (tuned on the test sets: lower
-   leaves big subtrees duplicated, higher costs a shared memory access in many tiny nodes). */
+/* busy[] is used in nodes with at most this number of stones (tuned on the test sets: lower leaves
+   big subtrees duplicated, higher costs a shared memory access in many tiny nodes). */
 #define BUSY_MAX_HALF_MOVE 28
 
-/* Probe of the sequential solver: median of the interval, biased towards 0 where searches are cheap. */
-static int default_probe(int lo, int hi) {
-    int med = lo + (hi - lo) / 2;
-    if (med <= 0 && lo / 2 < med)
-        med = lo / 2;
-    else if (med >= 0 && hi / 2 > med)
-        med = hi / 2;
-    return med;
+/* Adds the result r of the probe med to the shared interval. r <= med means score <= r, r > med
+   means score >= r: both are facts, so they can be merged in any order, whatever the other
+   threads did meanwhile. */
+static void merge_probe_result(parallel_solver* ps, int med, int r) {
+    pthread_mutex_lock(&ps->bounds_lock);
+    if (r <= med) {
+        if (r < atomic_load(&ps->bounds.hi)) atomic_store(&ps->bounds.hi, r);
+    }
+    else {
+        if (r > atomic_load(&ps->bounds.lo)) atomic_store(&ps->bounds.lo, r);
+    }
+    pthread_mutex_unlock(&ps->bounds_lock);
 }
 
 /* Searches until the score is known (returns true), or until the worker runs out of its node
-   budget (returns false). */
+   budget (returns false). Every thread searches the probe the sequential solver would choose:
+   ABDADA spreads the threads over the tree of that one probe. */
 static bool search(worker* w) {
     parallel_solver* ps = w->owner;
     solver* s = w->s;
-
     s->ctrl = &ps->bounds;
-    s->root_half_move = w->g->nb_half_moves;
+    s->root_half_move = w->root.nb_half_moves;
 
     for (;;) {
         int lo = atomic_load(&ps->bounds.lo);
         int hi = atomic_load(&ps->bounds.hi);
         if (lo >= hi) return true;
 
-        /* Every thread searches the same probe as the sequential solver: ABDADA spreads the threads
-           over the tree of that one search. (Giving each thread its own probe wastes most of the
-           work: only the probes that end up narrowing the interval matter.) */
-        int med = default_probe(lo, hi);
-
+        int med = next_probe(lo, hi);
         s->probe = med;
         s->aborted = false;
-        int r = alphabeta(s, w->g, med, med + 1, ps->weak);
-        if (s->aborted) {
-            if (s->node_count >= s->node_limit) return false;
-            continue;                   /* probe obsolete: look at the new interval */
-        }
+        int r = alphabeta(s, &w->root, med, med + 1, ps->weak);
 
-        /* r <= med: the score is <= r.  r > med: the score is >= r. Both bounds are exact facts,
-           so they can be merged in any order, whatever the other threads did meanwhile. */
-        pthread_mutex_lock(&ps->bounds_lock);
-        if (r <= med) {
-            if (r < atomic_load(&ps->bounds.hi)) atomic_store(&ps->bounds.hi, r);
-        }
-        else {
-            if (r > atomic_load(&ps->bounds.lo)) atomic_store(&ps->bounds.lo, r);
-        }
-        pthread_mutex_unlock(&ps->bounds_lock);
+        if (!s->aborted) merge_probe_result(ps, med, r);
+        else if (s->node_count >= s->node_limit) return false;
+        /* else: probe made obsolete by another thread, look at the new interval */
     }
 }
 
@@ -135,7 +121,7 @@ parallel_solver* parallel_solver_new(int nb_threads) {
 
     ps->workers = calloc((size_t)nb_threads, sizeof(*ps->workers));
     ps->bounds.busy = calloc(BUSY_TABLE_SIZE, sizeof(*ps->bounds.busy));
-    if (ps->workers == NULL || ps->bounds.busy == NULL || transposition_table_init(&ps->table)) {
+    if (ps->workers == NULL || ps->bounds.busy == NULL || transposition_table_init(&ps->table) != 0) {
         parallel_solver_free(ps);
         return NULL;
     }
@@ -145,20 +131,18 @@ parallel_solver* parallel_solver_new(int nb_threads) {
     for (int i = 0; i < nb_threads; i++) {
         worker* w = &ps->workers[i];
         w->owner = ps;
-        w->id = i;
         w->s = solver_new_shared(&ps->table);
-        w->g = malloc(sizeof(*w->g));
-        if (w->s == NULL || w->g == NULL) {
+        if (w->s == NULL) {
             parallel_solver_free(ps);
             return NULL;
         }
         w->s->node_limit = ULLONG_MAX;
     }
 
-    /* Worker 0 is the calling thread: only nb_threads - 1 helpers are created */
+    /* Worker 0 is the calling thread: only nb_threads - 1 helpers are created. If the system
+       refuses some, the search goes on with the ones created. */
     for (int i = 1; i < nb_threads; i++) {
-        if (pthread_create(&ps->workers[i].thread, NULL, helper_main, &ps->workers[i]) != 0)
-            break;   /* could not create more threads: continue with the ones we have */
+        if (pthread_create(&ps->workers[i].thread, NULL, helper_main, &ps->workers[i]) != 0) break;
         ps->nb_helpers++;
     }
     return ps;
@@ -173,12 +157,9 @@ void parallel_solver_free(parallel_solver* ps) {
     pthread_mutex_unlock(&ps->pool_lock);
     for (int i = 1; i <= ps->nb_helpers; i++) pthread_join(ps->workers[i].thread, NULL);
 
-    if (ps->workers != NULL) {
-        for (int i = 0; i < ps->nb_threads; i++) {
-            if (ps->workers[i].s != NULL) solver_free(ps->workers[i].s);
-            free(ps->workers[i].g);
-        }
-    }
+    if (ps->workers != NULL)
+        for (int i = 0; i < ps->nb_threads; i++) solver_free(ps->workers[i].s);
+
     pthread_cond_destroy(&ps->done_cond);
     pthread_cond_destroy(&ps->start_cond);
     pthread_mutex_destroy(&ps->pool_lock);
@@ -189,16 +170,18 @@ void parallel_solver_free(parallel_solver* ps) {
     free(ps);
 }
 
-/* Searches *g until the shared interval [lo, hi] is empty (lo >= hi), starting from the given
-   interval. With the full score range, this finds the exact score; with [t, t + 1], it runs
-   exactly one probe at t (see parallel_solver_probe()). */
-static void run(parallel_solver* ps, game* g, bool weak, int lo, int hi) {
+void parallel_solver_set_book(parallel_solver* ps, const opening_book* book) {
+    for (int i = 0; i < ps->nb_threads; i++) ps->workers[i].s->book = book;
+}
+
+/* Searches *g until the shared interval [lo, hi] is empty. With the full score range, this finds
+   the exact score; with [t, t + 1], it runs exactly one probe at t. */
+static void run(parallel_solver* ps, const game* g, bool weak, int lo, int hi) {
     atomic_store(&ps->bounds.lo, lo);
     atomic_store(&ps->bounds.hi, hi);
     ps->weak = weak;
-
     for (int i = 0; i <= ps->nb_helpers; i++) {
-        copy_game(g, ps->workers[i].g);
+        ps->workers[i].root = *g;
         ps->workers[i].s->node_count = 0;
     }
 
@@ -226,14 +209,14 @@ static void run(parallel_solver* ps, game* g, bool weak, int lo, int hi) {
 int parallel_solver_solve(parallel_solver* ps, game* g, bool weak) {
     transposition_table_new_search(&ps->table);
     if (weak) run(ps, g, true, -1, +1);
-    else run(ps, g, false, -(NCOLS*NROWS - g->nb_half_moves) / 2, (NCOLS*NROWS + 1 - g->nb_half_moves) / 2);
+    else run(ps, g, false, score_min(g->nb_half_moves), score_max(g->nb_half_moves));
     return atomic_load(&ps->bounds.lo);
 }
 
-int parallel_solver_probe(parallel_solver* ps, game* g, int t) {
-    /* default_probe(t, t + 1) == t: the threads run the probe at t, whose result r empties the
+int parallel_solver_probe(parallel_solver* ps, game* g, int t, bool weak) {
+    /* next_probe(t, t + 1) == t: the threads run the probe at t, whose result r empties the
        interval: either lo = r > t (score >= r) or hi = r <= t (score <= r). */
-    run(ps, g, false, t, t + 1);
+    run(ps, g, weak, t, t + 1);
     int lo = atomic_load(&ps->bounds.lo);
     return lo > t ? lo : atomic_load(&ps->bounds.hi);
 }
