@@ -80,6 +80,10 @@ static inline bool probe_is_obsolete(const solver* s) {
    probes of a medium position last only a few milliseconds. */
 #define POLL_MASK 63
 
+/* Enhanced transposition cutoffs (see alphabeta()) are only tried in nodes with at most this
+   number of stones (tuned on the test sets and on opening positions) */
+#define ETC_MAX_HALF_MOVE 34
+
 /* log2 of the number of nodes explored since `start`: the cost of a search, kept in the table */
 static inline int search_cost(const solver* s, unsigned long long start) {
     return 63 - __builtin_clzll(s->node_count - start + 1);
@@ -169,16 +173,33 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     int cols[NCOLS];
     int nb_moves = get_ordered_moves(g, non_losing_moves, cols);
 
-#ifndef NO_PREFETCH
-    /* Start loading the table entries of the children now: the RAM latency is then hidden
-       behind the search of the first children. */
+    /* Canonical keys of the children */
+    uint64_t child_keys[NCOLS];
     for (int i = 0; i < nb_moves; i++) {
         uint64_t child_mask = g->mask | (g->mask + bottom_mask[cols[i]]);
         uint64_t child_key = (g->position ^ g->mask) + child_mask + bottom_mask_all;
         uint64_t mirrored = mirror_key(child_key);
-        transposition_table_prefetch(s->table, mirrored < child_key ? mirrored : child_key);
+        child_keys[i] = mirrored < child_key ? mirrored : child_key;
     }
-#endif
+
+    /* Start loading the table entries of the children now: the RAM latency is then hidden
+       behind the search of the first children. */
+    for (int i = 0; i < nb_moves; i++) transposition_table_prefetch(s->table, child_keys[i]);
+
+    /* Enhanced Transposition Cutoff: a child whose score is known to be <= u gives us a move worth
+       >= -u. If that already reaches beta, the node is cut without searching anything.
+       The reads wait for the RAM (the prefetch above has just started), so it is only done in
+       nodes with at most ETC_MAX_HALF_MOVE stones; deeper, the subtrees are too cheap to pay off. */
+    if (g->nb_half_moves <= ETC_MAX_HALF_MOVE) {
+        for (int i = 0; i < nb_moves; i++) {
+            bool child_lower;
+            int child_bound = transposition_table_get(s->table, child_keys[i], &child_lower);
+            if (child_bound != TT_MISSING && !child_lower && -child_bound >= beta) {
+                transposition_table_put(s->table, key, -child_bound, true, search_cost(s, start));
+                return -child_bound;
+            }
+        }
+    }
 
     /* ABDADA (parallel search only): in shallow nodes, a move whose position another thread is
        already searching is postponed until the other moves are done; by then its result is often

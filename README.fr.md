@@ -31,7 +31,9 @@ Le solveur explore récursivement les coups légaux. Negamax change de point de 
 13. ~~Heuristiques de menaces (menaces paires/impaires)~~
 14. ~~Meilleure implémentation du meilleur coup de l'IA, sans évaluer tous les coups~~
 15. ~~Optimisations bas niveau~~
-16. Bibliothèque d'ouvertures
+16. ~~N'explorer que la moitié des coups quand la position est symétrique~~
+17. ~~Ordre des coups selon la parité des menaces~~ (abandonné car sans gain)
+18. Bibliothèque d'ouvertures
 
 ## Structure du projet
 

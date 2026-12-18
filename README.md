@@ -31,7 +31,9 @@ The solver recursively explores legal moves. Negamax changes perspective after e
 13. ~~Threat heuristics (even/odd threats)~~
 14. ~~Better implementation of the AI's best move, without evaluating every move~~
 15. ~~Low-level optimizations~~
-16. Opening book
+16. ~~Only explore half the moves when pos is symmetric~~
+17. ~~Threat parity move ordering~~ (dropped because it does not help)
+18. Opening book
 
 
 ## Project Structure
