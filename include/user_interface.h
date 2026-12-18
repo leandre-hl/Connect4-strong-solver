@@ -15,6 +15,11 @@
 void print_player(int player);
 void print_board(game* g);
 
-int user_strategy(game* g);
+/* Value returned by user_strategy() when the player asks for the solver's scores ('s') */
+#define USER_ASKS_SCORES (-1)
+
+/* Reads the player's move (a valid column). If allow_scores is true, the player can also type
+   's': USER_ASKS_SCORES is then returned instead of a column. */
+int user_strategy(game* g, bool allow_scores);
 
 #endif

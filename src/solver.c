@@ -101,7 +101,9 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     }
 
     /* Check if the position has already been computed */
-    uint64_t key = canonical_key_from_game(g);   /* a position and its mirror share their entry */
+    uint64_t raw_key = key_from_game(g);
+    uint64_t mirrored_key = mirror_key(raw_key);
+    uint64_t key = mirrored_key < raw_key ? mirrored_key : raw_key;   /* a position and its mirror share their entry */
     bool is_lower_bound;
     int score = transposition_table_get(s->table, key, &is_lower_bound);
     if (score != TT_MISSING) {
@@ -154,6 +156,13 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     }
     
     
+    /* Symmetric position (its own mirror): the move in column NCOLS-1-c leads to the mirror of
+       the position after the move in column c, so it has the same score: only the central
+       column and the columns on its left are explored. Free test: both keys are already known.
+       (The gain is tiny: the mirror move would hit the table entry of its twin anyway.) */
+    if (raw_key == mirrored_key)
+        non_losing_moves &= (UINT64_C(1) << ((NCOLS / 2 + 1) * (NROWS + 1))) - 1;
+
     /* Else explore every non directly losing move */
     game* g_copy;
     

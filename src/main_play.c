@@ -12,7 +12,8 @@ static void usage(const char* prog) {
     fprintf(stderr,
         "usage: %s [--ai [--second] [--exact] [-j threads]]\n"
         "  (no option)  two human players\n"
-        "  --ai         play against the solver (you are YELLOW and play first)\n"
+        "  --ai         play against the solver (you are YELLOW and play first); on your turn,\n"
+        "               type 's' instead of a column to see the solver's scores of your moves\n"
         "  --second     with --ai: the solver plays first, you are RED\n"
         "  --exact      with --ai: show the exact score of every move (slower: by default, only\n"
         "               the chosen move is solved exactly, the others get an upper bound)\n"
@@ -29,6 +30,25 @@ static void print_ai_scores(const int scores[NCOLS], const bool exact[NCOLS], in
         else printf(" %+3d  ", scores[col]);
     }
     printf("\n");
+}
+
+/* Runs the solver on g, prints its evaluation of every move and returns the best one. Used both
+   for the solver's own moves and when the player asks for the scores ('s'). */
+static int evaluate_and_print(ai_player* ai, game* g, bool all_exact) {
+    int scores[NCOLS];
+    bool exact[NCOLS];
+    printf("  Solver is thinking (the first moves can take a long time)...\n");
+    fflush(stdout);
+
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    int col = ai_best_move(ai, g, all_exact, scores, exact);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    double seconds = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
+
+    print_ai_scores(scores, exact, col, all_exact);
+    printf("  Best move: column %d (%.1f s)\n", col, seconds);
+    return col;
 }
 
 int main(int argc, char** argv) {
@@ -61,23 +81,17 @@ int main(int argc, char** argv) {
         print_board(g);
 
         if (vs_ai && g->curr_player == ai_color) {
-            int scores[NCOLS];
-            bool exact[NCOLS];
-            printf("  Solver is thinking (the first moves can take a long time)...\n");
-            fflush(stdout);
-
-            struct timespec t0, t1;
-            clock_gettime(CLOCK_MONOTONIC, &t0);
-            int col = ai_best_move(ai, g, all_exact, scores, exact);
-            clock_gettime(CLOCK_MONOTONIC, &t1);
-            double seconds = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
-
-            print_ai_scores(scores, exact, col, all_exact);
-            printf("  Solver plays column %d (%.1f s)\n", col, seconds);
+            int col = evaluate_and_print(ai, g, all_exact);
+            printf("  Solver plays column %d\n", col);
             drop_piece(g, col);
         }
         else {
-            drop_piece(g, user_strategy(g));
+            int col;
+            /* Against the solver, the player may ask for its scores ('s') before choosing */
+            while ((col = user_strategy(g, vs_ai)) == USER_ASKS_SCORES) {
+                evaluate_and_print(ai, g, all_exact);
+            }
+            drop_piece(g, col);
         }
     }
 

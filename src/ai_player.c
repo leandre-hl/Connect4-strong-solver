@@ -53,9 +53,22 @@ int ai_best_move(ai_player* ai, game* g, bool all_exact, int scores[NCOLS], bool
     static const int center_order[NCOLS] = {3, 2, 4, 1, 5, 0, 6};
     int best = -1;
 
+    /* Symmetric position (e.g. the empty board): the move in column NCOLS-1-c has the same score
+       as the move in column c. In center_order, the left column always comes before its mirror,
+       so its score is already known. (alphabeta() applies the same rule in every node of the
+       search.) */
+    uint64_t key = key_from_game(g);
+    bool symmetric = mirror_key(key) == key;
+
     for (int i = 0; i < NCOLS; i++) {
         int col = center_order[i];
         exact[col] = true;
+
+        if (symmetric && col > NCOLS / 2) {
+            scores[col] = scores[NCOLS - 1 - col];
+            exact[col] = exact[NCOLS - 1 - col];
+            continue;   /* same score as its mirror, already considered: cannot be strictly better */
+        }
 
         if (!is_valid_move(g, col)) {
             scores[col] = AI_INVALID_MOVE;

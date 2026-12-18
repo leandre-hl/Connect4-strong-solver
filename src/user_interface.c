@@ -79,13 +79,14 @@ void print_board(game* g) {
     printf("\n\n");
 }
 
-int user_strategy(game* g) {
+int user_strategy(game* g, bool allow_scores) {
     char input;
     bool valid = false;
 
     while (!valid) {
 
-        printf("  Enter your move (0-%d) : ", NCOLS - 1);
+        if (allow_scores) printf("  Enter your move (0-%d), or 's' to see the solver's scores : ", NCOLS - 1);
+        else printf("  Enter your move (0-%d) : ", NCOLS - 1);
         
         if (scanf("%c", &input) != 1) {
             /* end of input (Ctrl-D): quit instead of looping forever */
@@ -95,7 +96,9 @@ int user_strategy(game* g) {
 
         /* clean buffer */
         int c;
-        while ((c = getchar()) != '\n' && c != EOF);
+        if (input != '\n') while ((c = getchar()) != '\n' && c != EOF);
+
+        if (allow_scores && (input == 's' || input == 'S')) return USER_ASKS_SCORES;
 
         valid = input >= '0' && input < '0' + NCOLS && is_valid_move(g, input - '0');
         

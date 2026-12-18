@@ -95,7 +95,7 @@ make run-ai ARGS="--exact"          # affiche le score exact de chaque coup (plu
 make run                            # deux joueurs humains
 ```
 
-Entrez un numéro de colonne (`0`-`6`) à votre tour. Après chaque coup, le solveur affiche son évaluation de chaque colonne (positif = le joueur au trait gagne, négatif = il perd). Le solveur utilise toujours le mode fort : il joue donc parfaitement, mais les premiers coups d'une partie peuvent prendre plusieurs minutes à résoudre (beaucoup moins avec `-j 8`) ; les suivants sont rapides.
+Entrez un numéro de colonne (`0`-`6`) à votre tour. Après chaque coup, le solveur affiche son évaluation de chaque colonne (positif = le joueur au trait gagne, négatif = il perd). Contre le solveur, vous pouvez aussi taper `s` au lieu d'une colonne : le solveur affiche alors la même évaluation pour vos propres coups, puis vous choisissez votre coup. Le solveur utilise toujours le mode fort : il joue donc parfaitement, mais les premiers coups d'une partie peuvent prendre plusieurs minutes à résoudre (beaucoup moins avec `-j 8`) ; les suivants sont rapides.
 
 Pour gagner du temps, seul le coup choisi est résolu exactement. Le solveur résout d'abord une colonne centrale, puis teste chaque autre coup par une seule recherche à fenêtre nulle (« bat-il le meilleur score trouvé ? ») et ne le résout exactement que si c'est le cas. Un coup qui ne bat pas le meilleur score est affiché avec un majorant, par exemple `≤ -2`. C'est 1,5 à 10 fois plus rapide que de résoudre tous les coups, et le coup choisi est le même. Avec `--exact`, tous les scores sont exacts.
 

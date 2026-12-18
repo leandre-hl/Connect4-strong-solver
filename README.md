@@ -96,7 +96,7 @@ make run-ai ARGS="--exact"          # show the exact score of every move (slower
 make run                            # two human players
 ```
 
-Enter a column number (`0`-`6`) on your turn. After each move the solver shows its evaluation of every column (positive = the player to move wins, negative = loses). The solver always uses the strong solver, so it plays perfectly, but the first moves of a game can take minutes to solve (much less with `-j 8`); later moves are fast.
+Enter a column number (`0`-`6`) on your turn. After each move the solver shows its evaluation of every column (positive = the player to move wins, negative = loses). Against the solver, you can also type `s` instead of a column: the solver then shows the same evaluation for your own moves, and you can choose your move afterwards. The solver always uses the strong solver, so it plays perfectly, but the first moves of a game can take minutes to solve (much less with `-j 8`); later moves are fast.
 
 To save time, only the chosen move is solved exactly. The solver first solves a central column, then checks each other move with a single null-window search ("does it beat the best score so far?"), and solves it exactly only if it does. A move that does not beat the best score is shown with an upper bound, e.g. `≤ -2`. This is 1.5 to 10 times faster than solving every move, and the chosen move is the same. With `--exact`, every score is exact.
 
