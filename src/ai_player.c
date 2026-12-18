@@ -34,10 +34,29 @@ void ai_player_free(ai_player* ai) {
     free(ai);
 }
 
-int ai_best_move(ai_player* ai, game* g, int scores[NCOLS]) {
-    static const int center_order[NCOLS] = {3, 2, 4, 1, 5, 0, 6};
+/* Exact score of the child position, from the point of view of the opponent (the player to move
+   in it). */
+static int solve(ai_player* ai, game* child) {
+    if (ai->par != NULL) return parallel_solver_solve(ai->par, child, false);
+    return solver_solve(ai->seq, child, false);
+}
 
-    for (int col = 0; col < NCOLS; col++) {
+/* One null-window search on the child at t (see solver_probe()). */
+static int probe(ai_player* ai, game* child, int t) {
+    if (ai->par != NULL) return parallel_solver_probe(ai->par, child, t);
+    return solver_probe(ai->seq, child, t);
+}
+
+int ai_best_move(ai_player* ai, game* g, bool all_exact, int scores[NCOLS], bool exact[NCOLS]) {
+    /* Central columns first: the first candidate is usually the best move, so the others only
+       need a cheap test. This order also breaks ties (a later move must be strictly better). */
+    static const int center_order[NCOLS] = {3, 2, 4, 1, 5, 0, 6};
+    int best = -1;
+
+    for (int i = 0; i < NCOLS; i++) {
+        int col = center_order[i];
+        exact[col] = true;
+
         if (!is_valid_move(g, col)) {
             scores[col] = AI_INVALID_MOVE;
             continue;
@@ -52,18 +71,24 @@ int ai_best_move(ai_player* ai, game* g, int scores[NCOLS]) {
         else if (ai->child->nb_half_moves >= NCOLS * NROWS) {
             scores[col] = 0;   /* the move fills the board: draw */
         }
-        else if (ai->par != NULL) {
-            scores[col] = -parallel_solver_solve(ai->par, ai->child, false);
+        else if (all_exact || best < 0) {
+            scores[col] = -solve(ai, ai->child);
         }
         else {
-            scores[col] = -solver_solve(ai->seq, ai->child, false);
+            /* Does col beat the best score b ?  score(col) = -score(child) > b  <=>  score(child) <= -b - 1.
+               One probe at t = -b - 1 on the child answers it. */
+            int t = -scores[best] - 1;
+            int r = probe(ai, ai->child, t);
+            if (r <= t) {
+                scores[col] = -solve(ai, ai->child);   /* better: its exact score is needed */
+            }
+            else {
+                scores[col] = -r;                      /* not better: score(col) <= -r <= b */
+                exact[col] = false;
+            }
         }
-    }
 
-    int best = -1;
-    for (int i = 0; i < NCOLS; i++) {
-        int col = center_order[i];
-        if (scores[col] != AI_INVALID_MOVE && (best < 0 || scores[col] > scores[best])) best = col;
+        if (best < 0 || scores[col] > scores[best]) best = col;
     }
     return best;
 }

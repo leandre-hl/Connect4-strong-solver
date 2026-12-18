@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stdatomic.h>
 
-#define TRANSPOSITION_TABLE_SIZE ((1u << 23) + 9u)   /* Prime number near 2^23. Must at least be odd for optimisation. */
+#define TRANSPOSITION_TABLE_SIZE ((1u << 25) + 9u)   /* Prime number near 2^23. Must at least be odd for optimisation. */
 #define TT_MISSING -128
 #define TT_SCORE_LIMIT 21   /* Max |score| storable; 7x6 scores lie in [-18, 18]. */
 

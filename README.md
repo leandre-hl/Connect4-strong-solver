@@ -16,10 +16,23 @@ The solver recursively explores legal moves. Negamax changes perspective after e
 
 ## Roadmap
 
-1. ~~Implement the `Position` representation using bitboards.~~
-2. ~~Implement Negamax and alpha-beta pruning.~~
-3. Improve search performance with ~~move ordering~~, ~~a transposition table~~, ~~iterative deepening and null-window search~~, ~~losing-move elimination~~, ~~better move sorting~~, and lower bounds.
-4. Add a command-line player using the solver.
+1. ~~Negamax and bitboards~~
+2. ~~Alpha-beta pruning~~
+3. ~~Basic move ordering~~
+4. ~~Upper bound transposition table~~
+5. ~~Null window search~~
+6. ~~Avoid direct losing moves~~
+7. ~~Better move ordering~~
+8. ~~Improved transposition tables~~
+9. ~~Lower-bound transposition table~~
+10. ~~Multithreading~~
+11. ~~Mirror positions~~ (dropped because it does not help)
+12. ~~Better parallelism (Young Brothers Wait)~~
+13. Threat heuristics (even/odd threats)
+14. Low-level optimizations
+15. ~~Better implementation of the AI's best move, without evaluating every move~~
+16. Opening book
+
 
 ## Project Structure
 
@@ -64,7 +77,7 @@ The solver executable is `build/release/c4solver`.
 
 ## Multithreading
 
-The solver can use several threads (shared transposition table, each thread probing a different score; see [parallel_solver.h](include/parallel_solver.h)). The result is identical to the sequential solver. It pays off on hard positions only (about 8 threads is a good value); on easy ones, thread creation costs more than it saves.
+The solver can use several threads (ABDADA with Young Brothers Wait over a shared lock-free transposition table; see [parallel_solver.h](include/parallel_solver.h)). The result is identical to the sequential solver. The threads are created once and only woken up when a position needs more than a thousand nodes, so easy positions cost no more than with the sequential solver.
 
 ```bash
 build/release/c4solver < positions.txt          # sequential (default)
@@ -79,10 +92,13 @@ make bench SET=Begin-Medium LIMIT=20 THREADS=8  # benchmark with 8 threads
 make run-ai                         # you are YELLOW and play first
 make run-ai ARGS="--second"         # the solver plays first, you are RED
 make run-ai ARGS="-j 8"             # the solver uses 8 threads
+make run-ai ARGS="--exact"          # show the exact score of every move (slower)
 make run                            # two human players
 ```
 
 Enter a column number (`0`-`6`) on your turn. After each move the solver shows its evaluation of every column (positive = the player to move wins, negative = loses). The solver always uses the strong solver, so it plays perfectly, but the first moves of a game can take minutes to solve (much less with `-j 8`); later moves are fast.
+
+To save time, only the chosen move is solved exactly. The solver first solves a central column, then checks each other move with a single null-window search ("does it beat the best score so far?"), and solves it exactly only if it does. A move that does not beat the best score is shown with an upper bound, e.g. `≤ -2`. This is 1.5 to 10 times faster than solving every move, and the chosen move is the same. With `--exact`, every score is exact.
 
 ## Benchmarking
 

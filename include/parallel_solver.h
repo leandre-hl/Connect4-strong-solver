@@ -9,16 +9,27 @@
  * Multithreaded solver.
  *
  * Strategy: the sequential solver finds the score with a series of null-window searches
- * ("is the score > med ?") that narrow an interval [lo, hi]. Here the threads cooperate on two levels:
+ * ("is the score > med ?") that narrow an interval [lo, hi]. Here all the threads search the SAME
+ * probe together, and split its tree between them:
  *
- *  1. They share the interval. Each thread probes a DIFFERENT value of it (the interval is cut
- *     into equal buckets, thread 0 keeping the usual zero-biased median). As soon as one probe
- *     finishes, it tightens the shared interval, and the threads whose probe became useless
- *     abort immediately and pick a new one in the smaller interval.
- *  2. They share ONE lock-free transposition table. Even a probe that gets aborted (or that
- *     is not the one that decides the answer) leaves bounds in the table that speed up the
- *     others ("lazy SMP"). When the interval is narrower than the number of threads, the
- *     extra threads repeat a probe with a slightly different move ordering to diversify.
+ *  1. ABDADA: a shared table busy[] counts the threads searching each shallow position. In a
+ *     node, a thread postpones the moves another thread is already exploring and searches the
+ *     free ones first; when it comes back to a postponed move, its result is usually in the
+ *     transposition table. Below the root the first move is never postponed (Young Brothers
+ *     Wait): the siblings are only searched in parallel once the eldest one has failed to cut.
+ *  2. They share ONE lock-free transposition table, through which they reuse each other's results.
+ *
+ * The first thread to finish the probe tightens the shared interval; the others notice that
+ * their probe became useless, abort and start the next one. In a shallow node, a thread also
+ * re-reads the table between two moves and leaves the node if another thread has finished it.
+ *
+ * The helper threads are created once, by parallel_solver_new(), and sleep between searches.
+ * The calling thread starts each search alone, with a small node budget: easy positions are
+ * solved without waking anybody, and on the others the helpers join (the work already done is
+ * in the table).
+ *
+ * Giving each thread a different probe was tried first: it duplicates much more work, because
+ * most of these probes do not end up deciding the answer.
  *
  * The result is exactly the one of the sequential solver.
  */
@@ -30,6 +41,9 @@ void parallel_solver_free(parallel_solver* ps);
 
 /* Same contract as solver_solve(); *g is left unchanged. Not reentrant: one call at a time. */
 int parallel_solver_solve(parallel_solver* ps, game* g, bool weak);
+
+/* Same contract as solver_probe(): one null-window search, shared by all the threads. */
+int parallel_solver_probe(parallel_solver* ps, game* g, int t);
 
 /* Total number of nodes explored by all the threads during the last call to parallel_solver_solve(). */
 unsigned long long parallel_solver_node_count(const parallel_solver* ps);

@@ -60,31 +60,31 @@ void solver_free(solver* s) {
     free(s);
 }
 
-/* True if another worker has narrowed the score interval so that our probe is useless. */
+/* Slot of a position in the busy[] table. The key must be mixed: its low bits only describe the
+   first columns, so a plain mask would give a child the slot of its (busy) parent. */
+static inline size_t busy_index(const search_bounds* c, game* g) {
+    return (size_t)((canonical_key_from_game(g) * 0x9E3779B97F4A7C15ULL) >> 32) & c->busy_mask;
+}
+
+/* True if another worker has narrowed the score interval so that our probe is useless, or if the
+   worker has used up its node budget. */
 static inline bool probe_is_obsolete(const solver* s) {
     if (s->ctrl == NULL) return false;
-    return s->probe >= atomic_load_explicit(&s->ctrl->hi, memory_order_relaxed)
+    return s->node_count >= s->node_limit
+        || s->probe >= atomic_load_explicit(&s->ctrl->hi, memory_order_relaxed)
         || s->probe <  atomic_load_explicit(&s->ctrl->lo, memory_order_relaxed);
 }
 
-/* Perturbs the move ordering of a worker (deterministically, from the position) so that two
-   workers searching the same probe do not follow exactly the same path. */
-static inline void diversify_moves(const solver* s, uint64_t key, int* cols, int nb_moves) {
-    if (s->variant == 0 || nb_moves < 2) return;
-
-    uint64_t h = (key + (uint64_t)s->variant) * 0x9E3779B97F4A7C15ULL;
-    if ((h >> 62) == 0) {   /* ~1 node out of 4: try the second best move first */
-        int tmp = cols[0];
-        cols[0] = cols[1];
-        cols[1] = tmp;
-    }
-}
+/* Parallel search: a worker checks every POLL_MASK + 1 nodes whether its probe is still useful.
+   Two relaxed loads of a line that rarely changes: cheap, and a short interval matters, because the
+   probes of a medium position last only a few milliseconds. */
+#define POLL_MASK 63
 
 int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     s->node_count++;
 
-    /* Parallel search: cheaply poll (every 1024 nodes) whether our probe is still useful */
-    if (s->ctrl != NULL && (s->node_count & 1023) == 0 && probe_is_obsolete(s)) {
+    /* Parallel search: cheaply poll whether our probe is still useful */
+    if (s->ctrl != NULL && (s->node_count & POLL_MASK) == 0 && probe_is_obsolete(s)) {
         s->aborted = true;
     }
     if (s->aborted) return 0;
@@ -171,19 +171,72 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     
     int cols[NCOLS];
     int nb_moves = get_ordered_moves(g, non_losing_moves, cols);
-    diversify_moves(s, key, cols, nb_moves);
 
-    for(int i = 0; i < nb_moves; i++) {
-        int col = cols[i];
-        uint64_t move = g->mask + bottom_mask[col];
+    /* ABDADA (parallel search only): in shallow nodes, a move whose position another thread is
+       already searching is postponed until the other moves are done; by then its result is often
+       in the table. Below the root, the first move is never postponed (Young Brothers Wait: every
+       thread searches the eldest brother before spreading over the others). At the root, it can
+       be postponed too, so that the threads spread over the root moves immediately. */
+    const search_bounds* ctrl = s->ctrl;
+    bool track = ctrl != NULL && g->nb_half_moves <= ctrl->busy_max_half_move;
+    int first_exempt = g->nb_half_moves == s->root_half_move ? 0 : 1;
+    int deferred[NCOLS];
+    _Atomic uint8_t* deferred_busy[NCOLS];
+    int nb_deferred = 0;
 
-        if (!(non_losing_moves & move))
-            continue;
-        
+    for (int i = 0; i < nb_moves || nb_deferred > 0; i++) {
+        int col;
+        _Atomic uint8_t* busy = NULL;
+
+        /* Another thread may have finished this node meanwhile (cutoff or exact bound in the
+           table): then our remaining moves are useless. */
+        if (track && i > 0) {
+            score = transposition_table_get(s->table, key, &is_lower_bound);
+            if (score != TT_MISSING && (is_lower_bound ? score >= beta : score <= alpha))
+                return score;
+        }
+
+        if (i < nb_moves) {
+            col = cols[i];
+            if (!(non_losing_moves & (g->mask + bottom_mask[col])))
+                continue;
+            if (track) {
+                g_copy = s->games[g->nb_half_moves];
+                drop_piece_and_copy(g, g_copy, col);
+                busy = &ctrl->busy[busy_index(ctrl, g_copy)];
+                if (i >= first_exempt && atomic_load_explicit(busy, memory_order_relaxed) != 0) {
+                    deferred[nb_deferred] = col;
+                    deferred_busy[nb_deferred++] = busy;
+                    continue;
+                }
+            }
+        }
+        else {
+            /* Second pass: take the first postponed move that nobody is searching any more (its
+               result is probably in the table now); if all are still busy, help the one with the
+               fewest threads, which duplicates some work but never waits. */
+            int j = 0;
+            unsigned best = UINT8_MAX + 1u;
+            for (int k = 0; k < nb_deferred; k++) {
+                unsigned b = atomic_load_explicit(deferred_busy[k], memory_order_relaxed);
+                if (b < best) { best = b; j = k; if (b == 0) break; }
+            }
+            col = deferred[j];
+            busy = deferred_busy[j];
+            for (int k = j + 1; k < nb_deferred; k++) {
+                deferred[k - 1] = deferred[k];
+                deferred_busy[k - 1] = deferred_busy[k];
+            }
+            nb_deferred--;
+        }
+
         g_copy = s->games[g->nb_half_moves];
         drop_piece_and_copy(g, g_copy, col);
-        
+
+        if (busy != NULL) atomic_fetch_add_explicit(busy, 1, memory_order_relaxed);
         score = - alphabeta(s, g_copy, -beta, -alpha, weak);
+        if (busy != NULL) atomic_fetch_sub_explicit(busy, 1, memory_order_relaxed);
+
         if (s->aborted) return 0;   /* garbage result: do not use it, and never store it in the table */
         if (score > alpha) {
             alpha = score;
@@ -234,4 +287,9 @@ int solver_solve(solver* s, game* g, bool weak) {
     }
 
     return min;
+}
+
+int solver_probe(solver* s, game* g, int t) {
+    s->node_count = 0;
+    return alphabeta(s, g, t, t + 1, false);
 }
