@@ -28,9 +28,9 @@ Le solveur explore récursivement les coups légaux. Negamax change de point de 
 10. ~~Multithreading~~
 11. ~~Positions symétriques~~ (abandonné car sans gain)
 12. ~~Meilleur parallélisme (Young Brothers Wait)~~
-13. Heuristiques de menaces (menaces paires/impaires)
-14. Optimisations bas niveau
-15. ~~Meilleure implémentation du meilleur coup de l'IA, sans évaluer tous les coups~~
+13. ~~Heuristiques de menaces (menaces paires/impaires)~~
+14. ~~Meilleure implémentation du meilleur coup de l'IA, sans évaluer tous les coups~~
+15. ~~Optimisations bas niveau~~
 16. Bibliothèque d'ouvertures
 
 ## Structure du projet

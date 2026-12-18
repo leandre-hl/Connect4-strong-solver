@@ -80,8 +80,14 @@ static inline bool probe_is_obsolete(const solver* s) {
    probes of a medium position last only a few milliseconds. */
 #define POLL_MASK 63
 
+/* log2 of the number of nodes explored since `start`: the cost of a search, kept in the table */
+static inline int search_cost(const solver* s, unsigned long long start) {
+    return 63 - __builtin_clzll(s->node_count - start + 1);
+}
+
 int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     s->node_count++;
+    const unsigned long long start = s->node_count;
 
     /* Parallel search: cheaply poll whether our probe is still useful */
     if (s->ctrl != NULL && (s->node_count & POLL_MASK) == 0 && probe_is_obsolete(s)) {
@@ -113,29 +119,11 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
         }
     }
 
-    /* Check for direct winning moves */
-    uint64_t winning_positions = compute_winning_positions(g);
-    if (winning_positions != 0) {
-        for (int col = 0; col < NCOLS; col++) {
-            if (!is_valid_move(g, col)) continue;
-
-            uint64_t move = g->mask + bottom_mask[col];
-
-            if (winning_positions & move) {
-                if (weak) {     /* Weak solver */
-                    score = 1;
-                }
-                else {          /* Strong solver */
-                    int nb_full_moves = (g->nb_half_moves)/2 + 1;
-                    int max_moves = (NCOLS * NROWS + 1)/2;
-                    int max_score = max_moves + 1;
-
-                    score = max_score - nb_full_moves; 
-                }
-                
-                return score;
-            }
-        }
+    /* Direct winning move: one of the cells where a stone can be played completes an alignment */
+    if (compute_winning_positions(g) & possible(g)) {
+        if (weak) return 1;
+        /* Strong solver: 22 - number of stones the winner has played when he wins */
+        return (NCOLS * NROWS + 1) / 2 + 1 - (g->nb_half_moves / 2 + 1);
     }
 
     /* Tighten alpha-beta bounds using theoretical score limits */
@@ -171,6 +159,17 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
     
     int cols[NCOLS];
     int nb_moves = get_ordered_moves(g, non_losing_moves, cols);
+
+#ifndef NO_PREFETCH
+    /* Start loading the table entries of the children now: the RAM latency is then hidden
+       behind the search of the first children. */
+    for (int i = 0; i < nb_moves; i++) {
+        uint64_t child_mask = g->mask | (g->mask + bottom_mask[cols[i]]);
+        uint64_t child_key = (g->position ^ g->mask) + child_mask + bottom_mask_all;
+        uint64_t mirrored = mirror_key(child_key);
+        transposition_table_prefetch(s->table, mirrored < child_key ? mirrored : child_key);
+    }
+#endif
 
     /* ABDADA (parallel search only): in shallow nodes, a move whose position another thread is
        already searching is postponed until the other moves are done; by then its result is often
@@ -242,14 +241,14 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
             alpha = score;
             if (alpha >= beta) {
                 /* Beta cutoff: the true score is at least alpha */
-                transposition_table_put(s->table, key, alpha, true);
+                transposition_table_put(s->table, key, alpha, true, search_cost(s, start));
                 return alpha;
             }
         }
     }
 
     /* Fail low: every move scored <= alpha, so alpha is an upper bound */
-    transposition_table_put(s->table, key, alpha, false);
+    transposition_table_put(s->table, key, alpha, false, search_cost(s, start));
     return alpha;
 }
 
@@ -258,6 +257,7 @@ int alphabeta(solver* s, game* g, int alpha, int beta, bool weak) {
 
 int solver_solve(solver* s, game* g, bool weak) {
     s->node_count = 0;
+    transposition_table_new_search(s->table);
 
     int min, max;
     if (weak) {     /* Weak solver */

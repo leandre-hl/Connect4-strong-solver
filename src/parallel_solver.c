@@ -224,6 +224,7 @@ static void run(parallel_solver* ps, game* g, bool weak, int lo, int hi) {
 }
 
 int parallel_solver_solve(parallel_solver* ps, game* g, bool weak) {
+    transposition_table_new_search(&ps->table);
     if (weak) run(ps, g, true, -1, +1);
     else run(ps, g, false, -(NCOLS*NROWS - g->nb_half_moves) / 2, (NCOLS*NROWS + 1 - g->nb_half_moves) / 2);
     return atomic_load(&ps->bounds.lo);

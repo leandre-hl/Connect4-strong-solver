@@ -28,9 +28,9 @@ The solver recursively explores legal moves. Negamax changes perspective after e
 10. ~~Multithreading~~
 11. ~~Mirror positions~~ (dropped because it does not help)
 12. ~~Better parallelism (Young Brothers Wait)~~
-13. Threat heuristics (even/odd threats)
-14. Low-level optimizations
-15. ~~Better implementation of the AI's best move, without evaluating every move~~
+13. ~~Threat heuristics (even/odd threats)~~
+14. ~~Better implementation of the AI's best move, without evaluating every move~~
+15. ~~Low-level optimizations~~
 16. Opening book
 
 

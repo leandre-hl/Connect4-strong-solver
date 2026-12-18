@@ -7,7 +7,10 @@ CPPFLAGS = -Iinclude -MMD -MP
 CFLAGS   = -std=c11 -Wall -Wextra -Wpedantic -pthread
 
 ifeq ($(BUILD),release)
-  CFLAGS += -O3 -march=native -DNDEBUG
+  # -flto: link-time optimization, lets the compiler inline across files (game.c, move_ordering.c,
+  # transposition_tables.c are called in every node of the search)
+  CFLAGS  += -O3 -march=native -DNDEBUG -flto=auto
+  LDFLAGS += -O3 -march=native -flto=auto
 else ifeq ($(BUILD),debug)
   CFLAGS  += -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer
   LDFLAGS += -fsanitize=address,undefined

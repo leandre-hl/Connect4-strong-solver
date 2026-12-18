@@ -43,14 +43,31 @@ game* init_game(void);
 void free_game(game* g);
 void copy_game(game* g_src, game* g_dest);
 
-uint64_t key_from_game(game* g);
+/* Unique key of a position (at most NCOLS * (NROWS + 1) = 49 bits). Inline: computed in every node. */
+static inline uint64_t key_from_game(const game* g) {
+    return g->position + g->mask + bottom_mask_all;
+}
 
 /* Key of the mirrored position (columns reversed left <-> right). */
-uint64_t mirror_key(uint64_t key);
+static inline uint64_t mirror_key(uint64_t key) {
+    const uint64_t column = (UINT64_C(1) << (NROWS + 1)) - 1;
+    uint64_t mirrored = key & (column << ((NCOLS / 2) * (NROWS + 1)));   /* central column (NCOLS odd) stays */
+
+    for (int c = 0; c < NCOLS / 2; c++) {
+        int shift = (NCOLS - 1 - 2 * c) * (NROWS + 1);
+        mirrored |= (key & (column << (c * (NROWS + 1)))) << shift;
+        mirrored |= (key >> shift) & (column << (c * (NROWS + 1)));
+    }
+    return mirrored;
+}
 
 /* Same key for a position and its mirror (the smaller of the two): both have the same score,
    so using it in the transposition table halves the number of distinct positions to solve. */
-uint64_t canonical_key_from_game(game* g);
+static inline uint64_t canonical_key_from_game(const game* g) {
+    uint64_t key = key_from_game(g);
+    uint64_t mirrored = mirror_key(key);
+    return mirrored < key ? mirrored : key;
+}
 
 bool is_valid_move(game* g, int col);
 void drop_piece(game* g, int col);

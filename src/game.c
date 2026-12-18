@@ -43,32 +43,8 @@ void free_game(game* g) {
     free(g);
 }
 
-uint64_t key_from_game(game* g) {
-    return g->position + g->mask + bottom_mask_all;
-}
 
-/*
- * The key holds NROWS+1 bits per column and never carries from one column to the next (the
- * sentinel bit absorbs it), so mirroring the position mirrors the key: it is enough to swap the
- * column groups of bits. The loop has constant bounds and is fully unrolled by the compiler.
- */
-uint64_t mirror_key(uint64_t key) {
-    const uint64_t column = (UINT64_C(1) << (NROWS + 1)) - 1;
-    uint64_t mirrored = key & (column << ((NCOLS / 2) * (NROWS + 1)));   /* central column (NCOLS odd) stays */
 
-    for (int c = 0; c < NCOLS / 2; c++) {
-        int shift = (NCOLS - 1 - 2 * c) * (NROWS + 1);
-        mirrored |= (key & (column << (c * (NROWS + 1)))) << shift;
-        mirrored |= (key >> shift) & (column << (c * (NROWS + 1)));
-    }
-    return mirrored;
-}
-
-uint64_t canonical_key_from_game(game* g) {
-    uint64_t key = key_from_game(g);
-    uint64_t mirrored = mirror_key(key);
-    return mirrored < key ? mirrored : key;
-}
 
 void copy_game(game* g_src, game* g_dest) {
     g_dest->mask = g_src->mask;
